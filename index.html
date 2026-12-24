@@ -14,8 +14,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no, date=no, address=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/192.png">
-<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" href="icons/192.png?8">
+<link rel="apple-touch-icon" href="icons/180.png?8">
 <script>
   // Colors are set before the first paint, so the page never flashes.
   try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); if (v.css && (v.night === null || v.night === matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.style.cssText = v.css; for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = v.css.match(/--bg:([^;]+)/)[1]; } } catch {}

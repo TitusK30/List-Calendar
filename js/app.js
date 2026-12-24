@@ -4,6 +4,7 @@ import * as P from './photos.js';
 import * as Lists from './lists.js';
 import * as Todos from './todos.js';
 import * as Cats from './cats.js';
+import * as Backup from './backup.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import * as Cal from './calendar.js';
@@ -232,7 +233,7 @@ function welcome() {
       const n = f.input.value.trim();
       f.input.blur();
       link(n);
-    } }, f.wrap, btn));
+    } }, f.wrap, btn), h('button.plain', { onclick: () => Backup.welcomeStep(show, name) }, 'Restore a backup'));
   };
   const link = (n) => show(art(), h('h1', null, `Hi ${n}`), h('p', null, 'Whoever goes first starts it. The other one joins with a code.'),
     h('button.main', { onclick: () => { S.setName(n); enter(); Us.invite(); } }, 'Start ours'),
@@ -319,6 +320,7 @@ S.onChange(({ touched, error }) => {
 });
 
 if (S.me().ready) open(); else welcome();
+Backup.welcomeBack();
 S.start();
 
 document.addEventListener('visibilitychange', () => {

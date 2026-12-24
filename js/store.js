@@ -110,8 +110,18 @@ const ensureSpace = () => (creating ??= (async () => {
 
 export async function inviteCode() {
   await ensureSpace();
-  return call('/code', { token: s.token });
+  try { return await call('/code', { token: s.token }); } catch (e) {
+    if (e.code !== 'gone') throw e;
+    // An old link that no longer works: start a new space with everything on this phone.
+    s.token = '';
+    await ensureSpace();
+    sendAll(s);
+    save();
+    soon(0);
+    return call('/code', { token: s.token });
+  }
 }
+const sendAll = (to) => { for (const id in to.rec) for (const k in to.rec[id]) to.out[`${id}|${k}`] = 1; };
 
 // Join the other person's space. Anything already on this phone comes along.
 export async function join(code) {
@@ -119,7 +129,7 @@ export async function join(code) {
   const { token } = await call('/join', { code });
   s.token = token;
   s.cursor = 0;
-  for (const id in s.rec) for (const k in s.rec[id]) s.out[`${id}|${k}`] = 1;
+  sendAll(s);
   save();
   await sync();
 }
@@ -129,6 +139,27 @@ export function leave() {
   if (token) call('/leave', { token }).catch(() => {});
   localStorage.removeItem(KEY);
   s = blank();
+}
+
+// Everything here, for a backup file, and back again.
+export const pack = () => structuredClone(s);
+export async function unpack(saved) {
+  clearTimeout(timer);
+  await running?.catch(() => {});
+  clearTimeout(timer);
+  const next = { ...blank(), ...structuredClone(saved) };
+  // In the same shared space, anything newer on this phone stays.
+  if (s.token && s.token === next.token) {
+    for (const id in s.rec) for (const k in s.rec[id]) {
+      const r = (next.rec[id] ??= {});
+      if (!r[k] || r[k][1] < s.rec[id][k][1]) r[k] = s.rec[id][k];
+    }
+    next.clock = Math.max(next.clock, s.clock);
+  }
+  // Offer it all to the service, which keeps whichever side is newer.
+  sendAll(next);
+  localStorage.setItem(KEY, JSON.stringify(next));
+  s = next;
 }
 
 export function sync() {

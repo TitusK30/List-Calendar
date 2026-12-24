@@ -22,6 +22,7 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 - **Calendar:** day, week and month views, plus a month with dots (`js/calendar.js`). Plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
 - **To do:** things to do by day, with a time, a person, a category or a repeat (`js/todos.js`). They also show on their day in the calendar.
 - **Categories:** shared names and colors for plans and to-dos (`js/cats.js`).
+- **Backup:** one file with everything on the phone, its photos and its link to the other phone, and the way back (`js/backup.js`). Whoever has the file can open the shared space.
 - **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
 - **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent.
 - **The faces in the corner:** love notes, date night jar, memories, colors, linking (`js/us.js`).

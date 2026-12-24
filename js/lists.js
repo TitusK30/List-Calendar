@@ -244,7 +244,9 @@ export function render() {
 function editItem(it) {
   if (!it) return;
   const f = field({ value: it.t, 'aria-label': 'Item', maxLength: 200, enterkeyhint: 'done' });
-  const store = it.id[0] === 'i' && storeLine(it);
+  const buyable = it.id[0] === 'i', store = buyable && storeLine(it);
+  const was = buyable && usuals().some((u) => u.k === nameKey(it.t));
+  const usual = h('input.switch', { type: 'checkbox', role: 'switch', checked: was, 'aria-label': 'In your usuals', onchange: () => buzz(5) });
   const urgent = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!it.u, 'aria-label': 'Urgent', onchange: () => buzz(5) });
   sheet('Edit item', h('form.stack', { onsubmit: (e) => {
     e.preventDefault();
@@ -254,8 +256,10 @@ function editItem(it) {
     const change = { t, u: urgent.checked ? 1 : 0 };
     if (store?.changed()) Object.assign(change, moveTo({ t }, store.value()));
     S.set(it.id, change);
+    if (buyable && usual.checked !== was) S.set(nameKey(t), { t, p: usual.checked ? 1 : 0 });
   } }, f.wrap,
-  h('div.group', null, h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent), store && store.line, store && store.more),
+  h('div.group', null, h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent),
+    buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more),
   h('button.main', { type: 'submit' }, 'Save'),
   h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete')));
 }

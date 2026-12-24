@@ -2,13 +2,15 @@ import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
 import * as Lists from './lists.js';
+import * as Todos from './todos.js';
+import * as Cats from './cats.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import * as Cal from './calendar.js';
 import { parse } from './parse.js';
 import { apply as applyLook } from './looks.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popupOpen, closeRow, reordering, animate, buzz, seg, setup } from './ui.js';
-import { COLORS, colorVar, colorName, initial, count, dayLabel, removeWithUndo, light } from './common.js';
+import { cats, datePill, initial, count, dayLabel, removeWithUndo, light } from './common.js';
 
 let tab = 'cal';
 
@@ -16,9 +18,8 @@ let tab = 'cal';
 function header() {
   const t = $('#title');
   if (tab === 'cal') t.replaceChildren(...Cal.title(), icon('down'));
-  else if (tab === 'meals') t.replaceChildren('Dinners');
-  else t.replaceChildren('Lists');
-  t.setAttribute('aria-label', { cal: `${t.textContent}. Change view`, meals: 'Back to top', list: 'Back to top' }[tab]);
+  else t.replaceChildren({ tasks: 'To do', meals: 'Dinners', list: 'Lists' }[tab]);
+  t.setAttribute('aria-label', tab === 'cal' ? `${t.textContent}. Change view` : 'Back to top');
 
   const mine = S.me().name, other = S.partner()?.name;
   $('#people').replaceChildren(
@@ -35,7 +36,7 @@ function news() {
   bar.classList.toggle('on', on);
   bar.inert = !on;
 }
-const TABS = ['cal', 'meals', 'list'];
+const TABS = ['cal', 'tasks', 'meals', 'list'];
 function place() {
   const at = TABS.indexOf(tab);
   TABS.forEach((id, i) => {
@@ -46,7 +47,7 @@ function place() {
   });
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   $('#thumb').style.transform = `translateX(${at * 100}%)`;
-  $('#plus').setAttribute('aria-label', { cal: 'Add to calendar', meals: 'Plan the next dinner', list: 'Add to the list' }[tab]);
+  $('#plus').setAttribute('aria-label', { cal: 'Add to calendar', tasks: 'Add a to-do', meals: 'Plan the next dinner', list: 'Add to the list' }[tab]);
 }
 
 function go(next) {
@@ -64,7 +65,7 @@ function go(next) {
 function editEvent(ev, start, saved, back) {
   const fresh = !ev;
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
-  const v = { t: '', c: 'green', s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
+  const v = { t: '', c: cats()[0].c, s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
   // A plan with no end is kept as ending the moment it starts.
   let open = !fresh && !v.a && (v.e || v.s) === v.s && (!v.et || v.et === v.st);
   if (open) v.et = '';
@@ -77,27 +78,15 @@ function editEvent(ev, start, saved, back) {
   title.input.addEventListener('input', ready);
   ready();
 
-  const swatches = h('div.swatches.six', { role: 'radiogroup', 'aria-label': 'Color' }, COLORS.map(([c]) =>
-    h('button', { role: 'radio', '--c': colorVar(c), 'aria-checked': String(v.c === c), onclick: (e) => {
-      v.c = c;
-      buzz(5);
-      for (const b of swatches.children) b.setAttribute('aria-checked', b === e.currentTarget);
-    } }, h('i'), h('span', null, colorName(c)))));
+  const swatches = Cats.picker(v.c, (c) => { v.c = c; });
 
   const sd = h('input', { type: 'date', value: v.s, 'aria-label': 'Start date', required: true });
   const st = h('input', { type: 'time', value: v.st, 'aria-label': 'Start time' });
   const ed = h('input', { type: 'date', value: v.e || v.s, 'aria-label': 'End date', required: true });
   const et = h('input', { type: 'time', value: v.et, 'aria-label': 'End time' });
-  // The phone's own pickers, under a date that reads like one.
-  const pretty = (input, read) => {
-    const text = h('span'), show = () => { text.textContent = input.value ? read(input.value) : ''; };
-    input.addEventListener('change', show);
-    input.addEventListener('click', () => { try { input.showPicker?.(); } catch { /* the phone opens it by itself */ } });
-    show();
-    return Object.assign(h('label.datepill', null, text, input), { show });
-  };
   const readDay = (d) => (d === D.today() ? 'Today' : d === D.add(D.today(), 1) ? 'Tomorrow' : D.fmt(d, { month: 'short', day: 'numeric', ...(D.year(d) === D.year(D.today()) ? { weekday: 'short' } : { year: 'numeric' }) }));
-  const pills = [pretty(sd, readDay), pretty(st, D.short), pretty(ed, readDay), pretty(et, D.short)];
+  const time = (t) => (t ? D.short(t) : '');
+  const pills = [datePill(sd, (d) => (d ? readDay(d) : '')), datePill(st, time), datePill(ed, (d) => (d ? readDay(d) : '')), datePill(et, time)];
   const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   // Moving the start carries the end along, so the length stays the same.
@@ -269,6 +258,7 @@ function welcome() {
 function render() {
   if (reordering) return;
   Cal.render();
+  Todos.render();
   Dinners.render();
   Lists.render();
   header();
@@ -283,6 +273,7 @@ function open() {
 setup();
 applyLook();
 $('[data-tab=cal]').append(icon('cal'), 'Calendar');
+$('[data-tab=tasks]').append(icon('todo'), 'To do');
 $('[data-tab=meals]').append(icon('fork'), 'Dinners');
 $('[data-tab=list]').append(icon('bag'), 'Lists');
 $('#plus').append(icon('plus'));
@@ -291,9 +282,9 @@ $('#add .x').append(icon('x'));
 $('#add .go').append(icon('plus'));
 place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
-$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $('#additem').focus({ preventScroll: true })));
+$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $(tab === 'tasks' ? '#newtask' : '#additem').focus({ preventScroll: true })));
 $('#people').addEventListener('click', Us.people);
-$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : $(tab === 'list' ? '#listscroll' : '#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
+$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : $({ tasks: '#taskscroll', meals: '#mealscroll', list: '#listscroll' }[tab]).scrollTo({ top: 0, behavior: 'smooth' })));
 $('#newsopen').addEventListener('click', Us.whatsNew);
 $('#newsclear').addEventListener('click', S.clearNews);
 
@@ -301,11 +292,13 @@ $('#newsclear').addEventListener('click', S.clearNews);
 function show(id) {
   const r = S.get(id);
   if (id[0] === 'e') { go('cal'); if (r.s && !r.del) Cal.pick(r.r ? D.today() : r.s); }
+  else if (id[0] === 'k') go('tasks');
   else if (id[0] === 'd') go('meals');
   else if (id[0] === 'j') Us.dateJar();
   else { Lists.openFor(id); go('list'); }
 }
 Lists.setup({ visible: () => tab === 'list', render });
+Todos.setup({ visible: () => tab === 'tasks', render });
 Dinners.setup({ visible: () => tab === 'meals' });
 Us.setup({ plan: (start, saved) => editEvent(null, start, saved), show });
 

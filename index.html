@@ -46,11 +46,28 @@
         <h2 id="dayname"></h2>
         <button id="daymeal" class="mealline" type="button"></button>
         <div class="rows" id="dayrows"></div>
+        <div class="rows" id="daytasks"></div>
         <p class="empty" id="dayempty">Nothing planned.</p>
         <h2 id="countname">Counting down</h2>
         <div class="rows" id="countrows"></div>
         <h2 id="soonname">Coming up</h2>
         <div class="rows" id="soonrows"></div>
+      </div>
+    </section>
+    <section class="page" id="tasks" aria-label="To do">
+      <form id="addtask" class="field adder" autocomplete="off">
+        <input id="newtask" type="text" placeholder="Call the dentist tomorrow" aria-label="Add a to-do" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
+        <button class="x" type="button" aria-label="Clear text"></button>
+        <button class="go" type="submit" aria-label="Add"></button>
+      </form>
+      <div id="whenstrip"><div class="strip" role="group" aria-label="When"></div></div>
+      <div class="scroll" id="taskscroll">
+        <div id="whose"></div>
+        <div id="progress"><span></span><i><b></b></i></div>
+        <div class="rows" id="tasklist"></div>
+        <div class="empty big" id="taskempty"><strong></strong></div>
+        <div class="gothead" id="donehead"><button id="doneopen" type="button">Done <b></b></button><button class="pill" id="cleartasks" type="button">Clear</button></div>
+        <div class="rows" id="taskdone"></div>
       </div>
     </section>
     <section class="page" id="meals" aria-label="Dinners">
@@ -64,7 +81,7 @@
     </section>
     <section class="page" id="list" aria-label="Lists">
       <div id="lists" class="strip" role="navigation" aria-label="Your lists"></div>
-      <form id="add" class="field" autocomplete="off">
+      <form id="add" class="field adder" autocomplete="off">
         <input id="additem" type="text" placeholder="Add something to buy" aria-label="Add something to buy" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
         <button class="x" type="button" aria-label="Clear text"></button>
         <button class="go" type="submit" aria-label="Add"></button>
@@ -85,6 +102,7 @@
     <div class="tabs" role="tablist">
       <i id="thumb"></i>
       <button role="tab" type="button" data-tab="cal"></button>
+      <button role="tab" type="button" data-tab="tasks"></button>
       <button role="tab" type="button" data-tab="meals"></button>
       <button role="tab" type="button" data-tab="list"></button>
     </div>

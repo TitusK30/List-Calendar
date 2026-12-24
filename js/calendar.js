@@ -5,8 +5,10 @@ import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
 import * as Dinners from './dinners.js';
+import * as Cats from './cats.js';
+import * as Todos from './todos.js';
 import { $, h, icon, sheet, closeSheet, drag, carry, toast, swipeRow, closeRow, rows, animate, buzz, seg } from './ui.js';
-import { COLORS, colorVar, colorName, dayLabel, removeWithUndo, isLit } from './common.js';
+import { cats, colorVar, colorName, dayLabel, removeWithUndo, isLit } from './common.js';
 
 let hooks = { edit() {}, header() {}, photo() {} };
 let day = D.today(), lastToday = day;
@@ -123,16 +125,18 @@ function monthPanel(at, evs) {
 
 /* ---------- Week ---------- */
 const clock = ({ ev, n, span }) => (ev.a || (n > 0 && n < span) ? '' : n === 0 ? D.short(ev.st) : `until ${D.short(ev.et)}`);
+const taskLine = (k) => h('button.wmeal.wtask', { '--c': k.c ? colorVar(k.c) : 'var(--dim)', onclick: () => Todos.edit(S.get(k.id)) }, h('i'), h('span', null, k.t), k.st && h('small', null, D.short(k.st)));
 function weekPanel(at, evs) {
   const from = weekOf(at), now = D.today();
   return h('div.weekview.scroll', null, Array.from({ length: 7 }, (_, i) => {
-    const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d);
+    const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d), tasks = Todos.due(d);
     return h(`div.wday${d === now ? '.now' : d < now ? '.past' : ''}`, { 'data-d': d },
       h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: (e) => { day = d; setMode('day', e.currentTarget); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d)))),
       h('div.wlist', null,
         list.map((o) => h(`button.wev${isLit(o.ev.id) ? '.glow' : ''}`, { '--c': colorVar(o.ev.c), 'data-id': o.ev.id, onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, clock(o)))),
+        tasks.map(taskLine),
         meal && h('button.wmeal', { onclick: () => Dinners.edit(d) }, icon('fork'), h('span', null, meal.t)),
-        h('button.wadd', { 'aria-label': `Add to ${D.fmt(d, LONG)}`, onclick: () => hooks.edit(null, { s: d, e: d }) }, !list.length && !meal && icon('plus'))));
+        h('button.wadd', { 'aria-label': `Add to ${D.fmt(d, LONG)}`, onclick: () => hooks.edit(null, { s: d, e: d }) }, !list.length && !meal && !tasks.length && icon('plus'))));
   }));
 }
 
@@ -150,7 +154,7 @@ function weekStrip(at, evs, onpick) {
   }));
 }
 function dayPanel(at, evs) {
-  const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at);
+  const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at), tasks = Todos.due(at);
   const whole = list.filter((o) => o.ev.a || (o.n > 0 && o.n < o.span)), timed = list.filter((o) => !whole.includes(o));
   const blocks = timed.map((o) => {
     const a = o.n > 0 ? 0 : mins(o.ev.st), b = o.n < o.span ? 1440 : mins(o.ev.et || o.ev.st);
@@ -180,8 +184,9 @@ function dayPanel(at, evs) {
   }, h('strong', null, b.o.ev.t), h('small', null, when(b.o)))),
   at === now && h('i.nowline', { style: `top:${nowMins() / 60 * HOUR}px` }));
   const view = h('div.dayview', null, weekStrip(at, evs),
-    (whole.length > 0 || meal) && h('div.whole', null,
+    (whole.length > 0 || meal || tasks.length > 0) && h('div.whole', null,
       whole.map((o) => h('button.wev', { '--c': colorVar(o.ev.c), onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, when(o)))),
+      tasks.map(taskLine),
       meal && h('button.wmeal', { onclick: () => Dinners.edit(at) }, icon('fork'), h('span', null, meal.t))),
     h('div.scroll.hours', null, board));
   view.start = blocks.length ? Math.min(blocks[0].a, at === now ? nowMins() : 1440) : at === now ? nowMins() : 8 * 60;
@@ -287,11 +292,11 @@ function bar() {
     flip.setAttribute('aria-label', dots ? 'Write plans on each day' : 'Show dots with plans below');
   }
   // One quiet line: a filter that is on, or else the nearest countdown.
-  const line = $('#calline'), on = COLORS.filter(([c]) => !look.hide.includes(c));
+  const line = $('#calline'), on = cats().filter(({ c }) => !look.hide.includes(c));
   const next = look.mode === 'month' || look.mode === 'week' ? countdowns(events())[0] : null;
   line.hidden = !look.hide.length && !next;
   if (look.hide.length) {
-    line.replaceChildren(h('span', null, on.length ? `Only ${on.map(([c]) => colorName(c)).join(', ')}` : 'All colors are hidden'), h('b', null, 'Show all'));
+    line.replaceChildren(h('span', null, on.length ? `Only ${on.map((x) => x.name).join(', ')}` : 'Everything is hidden'), h('b', null, 'Show all'));
     line.onclick = () => { look.hide = []; keep(); render(true); };
   } else if (next) {
     line.replaceChildren(h('i', { '--c': colorVar(next.o.ev.c) }), h('span', null, h('b', null, next.left === 1 ? 'Tomorrow' : `${next.left} days`), next.left === 1 ? ` is ${next.o.ev.t}` : ` until ${next.o.ev.t}`));
@@ -320,7 +325,7 @@ export function options() {
     animate($('.twelve', months), [{ opacity: 0, transform: `translateX(${n * 26}px)` }, { opacity: 1, transform: 'none' }], 320);
   };
   draw();
-  const chips = h('div.swatches', { role: 'group', 'aria-label': 'Colors to show' }, COLORS.map(([c]) => h('button', { '--c': colorVar(c), role: 'checkbox', 'aria-checked': String(!look.hide.includes(c)), onclick: (e) => {
+  const chips = h('div.swatches', { role: 'group', 'aria-label': 'Categories to show' }, cats().map(({ c }) => h('button', { '--c': colorVar(c), role: 'checkbox', 'aria-checked': String(!look.hide.includes(c)), onclick: (e) => {
     const off = !look.hide.includes(c);
     look.hide = off ? [...look.hide, c] : look.hide.filter((x) => x !== c);
     e.currentTarget.setAttribute('aria-checked', String(!off));
@@ -330,7 +335,7 @@ export function options() {
   } }, h('i'), h('span', null, colorName(c)))));
   sheet('Calendar', [
     h('div.views', { role: 'radiogroup', 'aria-label': 'View' }, views.map(([k, name, ic]) => h('button', { role: 'radio', 'aria-checked': String(k === look.mode), onclick: () => { closeSheet(); setMode(k); } }, icon(ic), name))),
-    months, h('h3', null, 'Show'), chips]);
+    months, h('div.gothead', null, h('h3', null, 'Show'), h('button.pill', { onclick: () => Cats.manage(options) }, 'Edit categories')), chips]);
 }
 
 /* ---------- Plans as rows ---------- */
@@ -394,7 +399,8 @@ function agenda(still) {
   const evs = events(), list = D.eventsOn(evs, day), now = D.today();
   $('#dayname').textContent = day === now ? `Today, ${D.fmt(day, { weekday: 'long' })}` : D.fmt(day, LONG);
   rows($('#dayrows'), list.map((o) => ({ key: `${o.ev.id}@${day}`, o })), eventRow, still);
-  $('#dayempty').hidden = !!list.length;
+  Todos.fill($('#daytasks'), day, still);
+  $('#dayempty').hidden = !!list.length || !!Todos.due(day).length;
   mealLine($('#daymeal'), day);
 
   const seen = new Set(list.map((o) => o.ev.id));
@@ -420,16 +426,17 @@ function agenda(still) {
 let opened = null, day1 = '';
 function daySheet(d) {
   day1 = d;
-  const far = D.diff(D.today(), d), list = h('div.rows'), none = h('div.calm', null, icon('cal'), h('p', null, far < 0 ? 'Nothing was planned.' : 'Nothing planned yet.')), meal = h('button.mealline');
+  const far = D.diff(D.today(), d), list = h('div.rows'), todo = h('div.rows'), none = h('div.calm', null, icon('cal'), h('p', null, far < 0 ? 'Nothing was planned.' : 'Nothing planned yet.')), meal = h('button.mealline');
   const strip = h('div.hop');
   const mine = (still) => {
     const evs = events(), now = D.eventsOn(evs, d);
     strip.replaceChildren(weekStrip(d, evs, (to) => { if (to !== d) { buzz(5); daySheet(to); } }));
     rows(list, now.map((o) => ({ key: `${o.ev.id}@${d}`, o })), eventRow, still);
-    none.hidden = !!now.length || !!Dinners.dinner(d);
+    Todos.fill(todo, d, still);
+    none.hidden = !!now.length || !!Todos.due(d).length || !!Dinners.dinner(d);
     mealLine(meal, d);
   };
-  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [strip, meal, list, none,
+  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [strip, meal, list, todo, none,
     h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }, null, () => daySheet(d)) }, 'Add a plan'),
     h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See it by the hour')], { closed: () => { if (opened === mine) opened = null; } });
   opened = mine;

@@ -1,6 +1,8 @@
 // Sync service for the app: a Cloudflare Worker with one D1 database.
 // A phone holds a long random token; only its hash is stored here. Join codes are
 // short, last a day, and wrong guesses are rate limited.
+import { cleanPrefs, goodEndpoint, send, tick, watch } from './push.js';
+
 const ORIGINS = ['https://titusk30.github.io'];
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters, no I, O, 0 or 1
 const DAY = 864e5;
@@ -75,15 +77,20 @@ const routes = {
 
   async '/leave'(db, { token }) {
     await spaceOf(db, token);
-    await db.prepare('DELETE FROM devices WHERE token = ?').bind(await hash(token)).run();
+    const mine = await hash(token);
+    await db.batch([
+      db.prepare('DELETE FROM devices WHERE token = ?').bind(mine),
+      db.prepare('DELETE FROM pushes WHERE token = ?').bind(mine),
+    ]);
     return {};
   },
 
-  async '/sync'(db, { token, since, push = [] }) {
+  async '/sync'(db, { token, since, push = [] }, req, env, ctx) {
     const space = await spaceOf(db, token);
     if (!Array.isArray(push) || push.length > 200 || !push.every(validChange)) throw new Fail('bad', 400);
     since = Number.isSafeInteger(since) && since > 0 ? since : 0;
     if (push.length) {
+      const tell = await watch(env, space, await hash(token), since, push).catch((e) => console.error(e));
       // One transaction: take the next number, then keep the newest value of each field.
       await db.batch([
         db.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ?').bind(space),
@@ -95,6 +102,7 @@ const routes = {
              WHERE excluded.ts > fields.ts`,
         ).bind(space, JSON.stringify(push)),
       ]);
+      if (tell) ctx.waitUntil(tell().catch((e) => console.error(e)));
     }
     const { results } = await db.prepare('SELECT id, k, v, ts, seq FROM fields WHERE space = ? AND seq > ? ORDER BY seq LIMIT ?')
       .bind(space, since, PAGE + 1).all();
@@ -103,6 +111,34 @@ const routes = {
     // Never split one push across pages. A push is at most 200 rows, so this always leaves some.
     if (more) { const last = rows[rows.length - 1].seq; rows = rows.filter((r) => r.seq < last); }
     return { seq: rows.length ? rows[rows.length - 1].seq : since, more, changes: rows.map((r) => [r.id, r.k, r.v, r.ts]) };
+  },
+
+  // Turns notifications on for this phone, or changes which ones it gets.
+  async '/push/save'(db, { token, dev, endpoint, p256dh, auth, tz, prefs }, req, env) {
+    const space = await spaceOf(db, token);
+    if (!/^[a-z0-9]{1,12}$/.test(dev) || !goodEndpoint(env, endpoint) || !/^[\w-]{80,100}$/.test(p256dh) || !/^[\w-]{16,40}$/.test(auth)) throw new Fail('bad', 400);
+    try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { tz = 'UTC'; }
+    const mine = await hash(token);
+    await db.batch([
+      db.prepare('DELETE FROM pushes WHERE endpoint = ? AND token <> ?').bind(endpoint, mine),
+      db.prepare('INSERT OR REPLACE INTO pushes (token, space, dev, endpoint, p256dh, auth, tz, prefs, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(mine, space, dev, endpoint, p256dh, auth, tz || 'UTC', JSON.stringify(cleanPrefs(prefs)), Date.now()),
+    ]);
+    return {};
+  },
+
+  async '/push/off'(db, { token }) {
+    await spaceOf(db, token);
+    await db.prepare('DELETE FROM pushes WHERE token = ?').bind(await hash(token)).run();
+    return {};
+  },
+
+  async '/push/test'(db, { token }, req, env) {
+    await spaceOf(db, token);
+    await limit(db, req, 'test', 20, 10 * 60e3);
+    const phone = await db.prepare('SELECT * FROM pushes WHERE token = ?').bind(await hash(token)).first();
+    if (!phone) throw new Fail('nophone', 404);
+    return { status: await send(env, phone, { title: 'Notifications are working', body: 'You’ll hear from Ours right here.', tag: 'test' }) };
   },
 
   async '/photo/put'(db, { token, id, data }) {
@@ -124,7 +160,9 @@ const routes = {
 };
 
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env) { await tick(env, event.scheduledTime); },
+
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('origin');
     const allowed = [...ORIGINS, ...(env.DEV_ORIGIN ? [env.DEV_ORIGIN] : [])];
     const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'origin' };
@@ -143,7 +181,7 @@ export default {
       let body;
       try { body = JSON.parse(text); } catch { throw new Fail('bad', 400); }
       if (!body || typeof body !== 'object') throw new Fail('bad', 400);
-      return reply(await route(env.DB, body, req));
+      return reply(await route(env.DB, body, req, env, ctx));
     } catch (e) {
       if (e instanceof Fail) return reply({ error: e.message }, e.status);
       console.error(e);

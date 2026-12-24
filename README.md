@@ -14,7 +14,7 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 
 - Plain HTML, CSS and JavaScript with no build step. GitHub Pages serves the `main` branch as is.
 - Everything is saved on the phone first, so it works offline. Changes sync when the app opens, and every few seconds while it is open.
-- `worker/` is the sync service: a Cloudflare Worker with a D1 database bound as `DB`, set up from `schema.sql`. Its address goes in `js/config.js`.
+- `worker/` is the sync service: a Cloudflare Worker with a D1 database bound as `DB`, set up from `schema.sql`. Its address goes in `js/config.js`. It runs on the schedule `*/5 * * * *`, shares `js/dates.js` with the app, and needs a secret named `VAPID_KEY`, a P-256 key as JWK. The matching public key is `PUSH_KEY` in `js/config.js`.
 - Each field of each item keeps the time it was changed, and the newest change wins.
 
 ## Where things live
@@ -22,6 +22,7 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 - **Calendar:** day, week and month views, plus a month with dots (`js/calendar.js`). Plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
 - **To do:** things to do by day, with a time, a person, a category or a repeat (`js/todos.js`). They also show on their day in the calendar.
 - **Categories:** shared names and colors for plans and to-dos (`js/cats.js`).
+- **Notifications:** a switch for each kind (`js/notify.js`). The service sends them itself (`worker/push.js`): right away for what the other person adds, and from a check every five minutes for reminders.
 - **Backup:** one file with everything on the phone, its photos and its link to the other phone, and the way back (`js/backup.js`). Whoever has the file can open the shared space.
 - **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
 - **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent.
@@ -32,3 +33,5 @@ Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` 
 ## Releasing
 
 Raise `VERSION` in `sw.js` with every change, so phones fetch the new files. They show up the next time the app is opened.
+
+The service is published as one file: `esbuild worker/worker.js --bundle --format=esm`, uploaded to the Worker `ours` with its `DB` binding, keeping the `VAPID_KEY` secret. Publish it before the app when both change.

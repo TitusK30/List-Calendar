@@ -42,6 +42,9 @@ function fitTitle() {
   if (room && need > room) t.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(t).fontSize) * room / need * 2) / 2}px`;
 }
 addEventListener('resize', fitTitle);
+// New lettering is a new width, so what was measured is measured again.
+let restyled;
+addEventListener('restyle', () => { cancelAnimationFrame(restyled); restyled = requestAnimationFrame(() => { if (!$('#app').hidden) { Cal.render(true); fitTitle(); } }); });
 
 // One quiet line under the title when the other person has been busy.
 function news() {

@@ -7,7 +7,8 @@ import * as Cats from './cats.js';
 import * as Backup from './backup.js';
 import * as Notify from './notify.js';
 import * as Weather from './weather.js';
-import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, nameOf } from './looks.js';
+import { current, nameOf } from './looks.js';
+import * as Style from './style.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popup, closePopup, popupOpen, swipeRow, animate, buzz, seg } from './ui.js';
 import { COLORS, colorVar, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
 
@@ -36,7 +37,7 @@ export function people() {
       line('jar', 'Date night jar', ideas ? String(ideas) : '', dateJar),
       line('photo', 'Memories', '', memories)),
     h('div.group.icons', null,
-      line('palette', 'Colors', nameOf(current()), looks),
+      line('palette', 'Style', nameOf(current()), () => Style.page(people)),
       line('bell', 'Notifications', Notify.isOn() ? 'On' : 'Off', () => Notify.page(people)),
       line('phones', 'Names and phones', '', phones),
       line('safe', 'Backup', '', () => Backup.page(people))),
@@ -245,51 +246,6 @@ export function whatsNew() {
   sheet(`New from ${partnerName()}`, h('div.group', null, list.map((n) =>
     h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : n.id[0] === 'k' && n.what === 'got' ? `Finished ${label(n.id)}` : n.what === 'urgent' ? `Marked ${label(n.id)} urgent` : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
   { closed: S.clearNews });
-}
-
-/* ---------- Colors ---------- */
-function looks() {
-  const themes = h('div.themes', { role: 'radiogroup', 'aria-label': 'Theme' }), own = h('div.stack');
-  const auto = h('input.switch', { type: 'checkbox', role: 'switch', checked: current().auto, 'aria-label': 'Go dark when my phone does', onchange: () => { apply({ auto: auto.checked }); draw(); } });
-  // Choosing a color means wanting to see it now, so it switches off going dark.
-  const choose = (change) => { apply({ auto: false, ...change }); auto.checked = current().auto; buzz(5); draw(); };
-
-  // A color well: the round swatch opens the phone's own color picker.
-  const well = (value, name, fn) => {
-    const input = h('input', { type: 'color', value, 'aria-label': name });
-    const box = h('label.well', { '--c': value }, input);
-    input.addEventListener('input', () => { box.style.setProperty('--c', input.value); fn(input.value); });
-    return box;
-  };
-  const strip = (title, list, value, key) => {
-    const known = list.includes(value);
-    const live = (c) => { apply({ auto: false, id: 'own', [key]: c }); auto.checked = false; };
-    const mix = well(value, `${title}, any color`, live);
-    mix.classList.add('any');
-    mix.classList.toggle('on', !known);
-    mix.firstChild.addEventListener('change', () => draw());
-    return h('div', null, h('h3', null, title), h('div.strip.wells', { role: 'radiogroup', 'aria-label': title }, mix,
-      list.map((c) => h('button.dot', { role: 'radio', '--c': c, 'aria-label': `${title} ${c}`, 'aria-checked': String(c === value), onclick: () => choose({ id: 'own', [key]: c }) }))));
-  };
-  function draw() {
-    const now = current(), at = own.querySelectorAll('.wells'), scrolled = [...at].map((x) => x.scrollLeft);
-    themes.replaceChildren(...THEMES.map((t) => {
-      const { vars } = tokens(t);
-      return h('button', { role: 'radio', 'aria-checked': String(t.id === now.id), onclick: () => choose({ id: t.id, bg: t.bg, accent: t.accent, cats: {} }) },
-        h('span.mini', { style: `background:${vars.bg};color:${vars.ink}` }, h('b', null, 'Aa'),
-          h('i', { style: `background:${vars.accent}` }), h('u', { style: `background:${vars.card}` }, ['sky', 'amber', 'coral', 'violet'].map((k) => h('s', { style: `background:${vars[k]}` })))),
-        t.name);
-    }));
-    own.replaceChildren(strip('Background', BACKGROUNDS, now.bg, 'bg'), strip('Buttons', ACCENTS, now.accent, 'accent'));
-    own.querySelectorAll('.wells').forEach((x, i) => { x.scrollLeft = scrolled[i] || 0; });
-    reset.hidden = !Object.keys(now.cats).length;
-  }
-  const reset = h('button.plain', { onclick: () => choose({ cats: {}, auto: current().auto }) }, 'Use the theme’s event colors');
-  draw();
-  sheet('Colors', [themes, h('h3.gap', null, 'Make your own'), own,
-    h('div.group', null, h('label.line', null, h('span', null, 'Go dark when my phone does'), auto)),
-    h('p.hint', null, 'These change only this phone.'), reset,
-    h('div.group', null, line('', 'Calendar categories', '', () => Cats.manage(looks)))]);
 }
 
 /* ---------- Linking ---------- */

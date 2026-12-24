@@ -1,5 +1,5 @@
 // The buy list with its usuals, and any extra lists. The buy list is one plain list
-// unless someone turns on sections for their own stores.
+// until something on it has a store. Then each store gets its own section.
 // Buy list items are 'i' records. Items on other lists are 't' records with `l` set.
 import * as S from './store.js';
 import { $, h, icon, field, clearable, toast, sheet, closeSheet, swipeRow, closeRow, hold, rows, reorder, animate, buzz } from './ui.js';
@@ -8,7 +8,7 @@ import { count, removeWithUndo, isLit, light } from './common.js';
 let openList = ''; // '' is the buy list
 let shell = { visible: () => false, header() {}, render() {} };
 
-const byStore = () => !openList && S.get('p_list')?.grp === 'store' && stores().length > 0;
+const byStore = () => !openList && items().some((i) => !i.got && storeOf(i));
 const stores = () => S.all('s').filter((x) => x.name).sort((a, b) => a.ord - b.ord || a.id.localeCompare(b.id));
 
 // Singular, lower case, letters only: "2 lbs Tomatoes" becomes "lb tomato".
@@ -86,7 +86,7 @@ function addHere(text) {
   let r;
   S.batch(() => {
     r = put(openList, text);
-    if (r && target != null && byStore()) S.set(r.id, moveTo(S.get(r.id), target));
+    if (r && target != null) S.set(r.id, moveTo(S.get(r.id), target));
   }, true);
   if (!r) return;
   buzz(5);
@@ -160,10 +160,10 @@ function headRow(it) {
 }
 
 function itemRow(it) {
-  const text = h('span'), from = h('small.from1'), flag = h('i.urgent', { role: 'img', 'aria-label': 'Urgent' }, '!'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
+  const text = h('span'), flag = h('i.urgent', { role: 'img', 'aria-label': 'Urgent' }, '!'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
   const name = h('button.name', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editItem(S.get(it.key)); } }, text);
   const grip = h('div.grip', { 'aria-hidden': 'true' }, icon('grip'));
-  const face = h('div.face1', null, tick, name, from, flag, grip);
+  const face = h('div.face1', null, tick, name, flag, grip);
   const row = h('div.row.it', null, face);
   let wait;
   function toggle() {
@@ -184,8 +184,6 @@ function itemRow(it) {
   row.update = (next) => {
     it = next;
     text.textContent = it.t;
-    from.textContent = it.store || '';
-    from.hidden = !it.store;
     flag.hidden = !it.u || !!it.got;
     row.classList.toggle('rush', !flag.hidden);
     if (!wait) row.classList.toggle('got', !!it.got);
@@ -216,12 +214,11 @@ export function render() {
   const a = sorted(), b = got(), still = !shell.visible() || drawn !== openList;
   drawn = openList;
   const on = byStore(), rowsNow = [];
-  const add = (i) => rowsNow.push({ ...i, key: i.id, store: !on && i.sec ? S.get(i.sec).name : '' });
+  const add = (i) => rowsNow.push({ ...i, key: i.id });
   if (on) {
-    // Every store shows, even an empty one, so there is always somewhere to drop things.
     for (const x of [...stores(), { id: '', name: 'Any store' }]) {
       const here = a.filter((i) => i.sec === x.id);
-      if (!x.id && !here.length) continue;
+      if (!here.length) continue;
       rowsNow.push({ key: `h:${x.id}`, head: x.name, sec: x.id });
       here.forEach(add);
     }
@@ -230,15 +227,13 @@ export function render() {
   rows($('#done'), b.map((i) => ({ ...i, key: i.id })), itemRow, still);
   $('#gothead').hidden = !b.length;
   const none = $('#listempty');
-  none.hidden = a.length > 0 || on;
+  none.hidden = a.length > 0;
   none.replaceChildren(icon(b.length || openList ? 'check' : 'bag'), h('strong', null, b.length ? 'All done' : openList ? 'Nothing here yet' : 'Nothing to buy'));
   if (target != null && !on) target = null;
   aim(target);
   usualBar();
   tabs();
   $('#listbar').hidden = !!openList;
-  $('#bystore').checked = on;
-  $('#shops').hidden = !on;
 }
 
 function editItem(it) {
@@ -283,7 +278,8 @@ function storeLine(it) {
     buzz(5);
     show();
   } }, x.name)));
-  const more = h('div.pickshop', { hidden: true }, stores().length > 0 && chips, f.wrap);
+  const more = h('div.pickshop', { hidden: true }, stores().length > 0 && chips, f.wrap,
+    stores().length > 0 && h('button.edstores', { onclick: () => editStores(() => editItem(S.get(it.id))) }, 'Rename or remove stores'));
   const show = () => {
     val.textContent = typed || (to ? S.get(to).name : 'None');
     for (const c of chips.children) c.setAttribute('aria-pressed', String(!typed && c.dataset.id === to));
@@ -344,12 +340,11 @@ function editList(id) {
 }
 
 /* ---------- Stores ---------- */
-function editStores() {
+function editStores(back) {
   const box = h('div.group');
-  const add = field({ placeholder: 'Costco', 'aria-label': 'Add a store', maxLength: 40, enterkeyhint: 'done', autocapitalize: 'words' });
   const draw = () => {
     const list = stores();
-    box.hidden = !list.length;
+    if (!list.length) return back();
     box.replaceChildren(...list.map((x) => {
       const f = field({ value: x.name, 'aria-label': 'Store', maxLength: 40, enterkeyhint: 'done' }, '.line.label');
       $('.x', f.wrap).replaceWith(h('button.round.small', { 'aria-label': `Remove ${x.name}`, onclick: () => { S.remove(x.id); draw(); } }, icon('x')));
@@ -358,22 +353,8 @@ function editStores() {
       return f.wrap;
     }));
   };
-  const take = () => {
-    const name = add.input.value.trim();
-    if (!name) return;
-    storeNamed(name);
-    S.set('p_list', { grp: 'store' });
-    add.input.value = '';
-    add.wrap.classList.remove('has');
-    draw();
-  };
+  sheet('Your stores', [h('p', null, 'Removing a store keeps its items on the list.'), box, h('button.main', { onclick: closeSheet }, 'Done')], { back });
   draw();
-  sheet('Your stores', [
-    h('p', null, 'Each store gets its own section. Drag things into it, or hold an item to pick its store.'),
-    h('form', { onsubmit: (e) => { e.preventDefault(); take(); } }, h('div.addrow', null, add.wrap, h('button.go3', { type: 'submit', 'aria-label': 'Add store', onpointerdown: (e) => e.preventDefault() }, icon('plus')))),
-    box,
-    h('button.main', { onclick: () => { take(); closeSheet(); } }, 'Done'),
-  ]);
 }
 
 export function setup(hooks) {
@@ -392,14 +373,6 @@ export function setup(hooks) {
   box.addEventListener('blur', () => { if (!box.value) aim(null); });
   $('#usualbtn').append(icon('star'), 'Usuals');
   $('#usualbtn').addEventListener('click', editUsuals);
-  $('#storelabel').prepend(icon('shop'));
-  $('#bystore').addEventListener('change', (e) => {
-    buzz(5);
-    if (e.target.checked && !stores().length) { e.target.checked = false; return editStores(); }
-    S.set('p_list', { grp: e.target.checked ? 'store' : '' });
-  });
-  $('#shops').append(icon('shop'), 'Add or edit stores');
-  $('#shops').addEventListener('click', editStores);
   $('#clear').addEventListener('click', () => {
     const ids = got().map((i) => i.id);
     S.batch(() => ids.forEach(S.remove));

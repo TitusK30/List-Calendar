@@ -1,0 +1,110 @@
+// Photos are shrunk on the phone, kept in IndexedDB, and shared through the sync
+// service. They queue up while offline and go out with the next sync.
+import * as S from './store.js';
+
+const open = () => (open.db ??= new Promise((ok, no) => {
+  const r = indexedDB.open('ours-photos', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('photos'); r.result.createObjectStore('queue'); };
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => { open.db = null; no(r.error); };
+}));
+async function idb(store, mode, fn) {
+  const tx = (await open()).transaction(store, mode);
+  const r = fn(tx.objectStore(store));
+  return new Promise((ok, no) => {
+    tx.oncomplete = () => ok(r?.result);
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}
+
+const LIMIT = 700 * 1024;
+async function shrink(file) {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    let size = 1600, quality = 0.82;
+    for (;;) {
+      const k = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', quality));
+      if (!blob) throw new Error('photo');
+      if (blob.size <= LIMIT) return blob;
+      size *= 0.8;
+      quality = Math.max(0.6, quality - 0.06);
+    }
+  } finally { URL.revokeObjectURL(src); }
+}
+
+const urls = new Map();
+const keep = (id, blob) => { const u = URL.createObjectURL(blob); urls.set(id, u); return u; };
+
+export async function add(file) {
+  const blob = await shrink(file), id = S.newId('b');
+  await idb('photos', 'readwrite', (o) => o.put(blob, id));
+  await idb('queue', 'readwrite', (o) => o.put(1, id));
+  keep(id, blob);
+  return id;
+}
+
+const loading = new Map();
+export function url(id) {
+  if (urls.has(id)) return Promise.resolve(urls.get(id));
+  if (!loading.has(id)) loading.set(id, fetchPhoto(id).finally(() => loading.delete(id)));
+  return loading.get(id);
+}
+async function fetchPhoto(id) {
+  const local = await idb('photos', 'readonly', (o) => o.get(id)).catch(() => null);
+  if (local) return keep(id, local);
+  const { data } = await S.api('/photo/get', { id });
+  const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+  await idb('photos', 'readwrite', (o) => o.put(blob, id)).catch(() => {});
+  return keep(id, blob);
+}
+
+const base64 = (blob) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1));
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+
+let sending = false;
+// Returns 'full' when the shared space has no room left for photos.
+export async function flush() {
+  if (sending) return;
+  sending = true;
+  try {
+    for (const id of await idb('queue', 'readonly', (o) => o.getAllKeys())) {
+      const blob = await idb('photos', 'readonly', (o) => o.get(id));
+      if (blob) await S.api('/photo/put', { id, data: await base64(blob) });
+      await idb('queue', 'readwrite', (o) => o.delete(id));
+    }
+  } catch (e) { return e.code; } finally { sending = false; }
+}
+
+// After joining another space, this phone's photos have to go there too.
+export async function requeue() {
+  for (const id of await idb('photos', 'readonly', (o) => o.getAllKeys())) await idb('queue', 'readwrite', (o) => o.put(1, id));
+  return flush();
+}
+export async function clear() {
+  await idb('photos', 'readwrite', (o) => o.clear()).catch(() => {});
+  await idb('queue', 'readwrite', (o) => o.clear()).catch(() => {});
+}
+
+// An <img> that fills itself in once the photo is here.
+export function show(img, id) {
+  if (img.dataset.id === id) return img;
+  img.dataset.id = id;
+  img.removeAttribute('src');
+  url(id).then((u) => { if (img.dataset.id === id) { img.src = u; img.classList.add('in'); } }, () => { delete img.dataset.id; });
+  return img;
+}

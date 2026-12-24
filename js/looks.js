@@ -1,15 +1,76 @@
 // Themes. A theme is a background, a button color and six event colors. Every other
 // color is worked out from those, so any mix stays readable. Each phone keeps its own.
+import { PAPERS, photo } from './papers.js';
+
 const KEY = 'ours.look';
 export const THEMES = [
-  ['blush', 'Blush', '#fbdde5', '#b5305e'], ['bubblegum', 'Bubblegum', '#ffc2d6', '#a01c55'], ['peach', 'Peach', '#ffdfcd', '#b0451f'],
-  ['butter', 'Butter', '#fff0be', '#8a5a00'], ['mint', 'Mint', '#d2f0e1', '#1d6b55'], ['sky', 'Sky', '#d2e8fc', '#1f5f9e'],
-  ['lilac', 'Lilac', '#e6dcfb', '#6a45b0'], ['sand', 'Sand', '#f0e4d3', '#8b5a34'], ['cloud', 'Cloud', '#f8fafc', '#3b6fb6'],
-  ['evergreen', 'Evergreen', '#fbfcfb', '#2f7567'], ['midnight', 'Midnight', '#121b2e', '#8db8ff'], ['forest', 'Forest', '#10211b', '#7cc9b7'],
-  ['plum', 'Plum', '#27172f', '#dfa6f2'], ['wine', 'Wine', '#2d131b', '#ff9fb3'], ['cocoa', 'Cocoa', '#251b15', '#f0b48a'], ['black', 'Black', '#000000', '#f2f2f2'],
-].map(([id, name, bg, accent]) => ({ id, name, bg, accent }));
-export const BACKGROUNDS = ['#ffffff', '#fbdde5', '#ffb3cc', '#ffcdb2', '#ffe9a8', '#cdeccf', '#bfe9e4', '#c9e2fb', '#dccff8', '#e9dccb', '#3a2140', '#16213a', '#12261f', '#000000'];
-export const ACCENTS = ['#d6336c', '#b5305e', '#d9480f', '#b7791f', '#5c8a1e', '#2f7567', '#1489a6', '#2563c9', '#6a45b0', '#a33bb8', '#7a4a2b', '#3c4650'];
+  ['Light', [
+    ['evergreen', 'Evergreen', '#fbfcfb', '#2f7567'], ['cloud', 'Cloud', '#f8fafc', '#3b6fb6'], ['paper', 'Paper', '#ffffff', '#1c1c1e'], ['stone', 'Stone', '#eceae6', '#57534e'],
+    ['blush', 'Blush', '#fbdde5', '#b5305e'], ['rosewater', 'Rosewater', '#fff0f1', '#c2415d'], ['bubblegum', 'Bubblegum', '#ffc2d6', '#a01c55'], ['orchid', 'Orchid', '#f5d5f0', '#96308a'],
+    ['peach', 'Peach', '#ffdfcd', '#b0451f'], ['apricot', 'Apricot', '#ffe6bf', '#a85410'], ['butter', 'Butter', '#fff0be', '#8a5a00'], ['lemon', 'Lemon', '#fff9c9', '#6f6400'],
+    ['pistachio', 'Pistachio', '#e6f2c8', '#4f7016'], ['sage', 'Sage', '#dde6d6', '#4a6a45'], ['mint', 'Mint', '#d2f0e1', '#1d6b55'], ['seafoam', 'Seafoam', '#cdefec', '#0f6b70'],
+    ['sky', 'Sky', '#d2e8fc', '#1f5f9e'], ['periwinkle', 'Periwinkle', '#dde1fd', '#4450b8'], ['lilac', 'Lilac', '#e6dcfb', '#6a45b0'], ['sand', 'Sand', '#f0e4d3', '#8b5a34'],
+  ]],
+  ['Bold', [
+    ['coral', 'Coral', '#ff8f7a', '#7a1020'], ['tangerine', 'Tangerine', '#ffa94d', '#7a2e00'], ['sunflower', 'Sunflower', '#ffd43b', '#1f1f1f'], ['lime', 'Lime', '#c6e25a', '#2f4a00'],
+    ['jade', 'Jade', '#5cc9a4', '#0a3b30'], ['lagoon', 'Lagoon', '#4fc3e0', '#0a3a5e'], ['flamingo', 'Flamingo', '#ff8fb8', '#7a0c45'], ['iris', 'Iris', '#a48bf0', '#2a1266'],
+    ['cherry', 'Cherry', '#a81932', '#ffd9a0'], ['cobalt', 'Cobalt', '#1f3fae', '#ffd86b'], ['grape', 'Grape', '#5a2ca0', '#ffb3e6'], ['emerald', 'Emerald', '#0b5d46', '#ffe08a'],
+  ]],
+  ['Dark', [
+    ['midnight', 'Midnight', '#121b2e', '#8db8ff'], ['forest', 'Forest', '#10211b', '#7cc9b7'], ['plum', 'Plum', '#27172f', '#dfa6f2'], ['wine', 'Wine', '#2d131b', '#ff9fb3'],
+    ['cocoa', 'Cocoa', '#251b15', '#f0b48a'], ['black', 'Black', '#000000', '#f2f2f2'], ['graphite', 'Graphite', '#1d1f23', '#9ecbff'], ['deepsea', 'Deep sea', '#08262e', '#5fdcd2'],
+    ['ember', 'Ember', '#170d0a', '#ff8a4c'], ['neon', 'Neon', '#08090d', '#6dff9c'], ['ultra', 'Ultraviolet', '#120a2a', '#b79bff'], ['gold', 'Gold', '#15120a', '#e8c468'],
+  ]],
+].map(([group, list]) => ({ group, list: list.map(([id, name, bg, accent]) => ({ id, name, bg, accent })) }));
+const ALL = THEMES.flatMap((g) => g.list);
+export const BACKGROUNDS = ['#ffffff', '#f3f1ec', '#fbdde5', '#ffb3cc', '#ff8fa8', '#ffcdb2', '#ffa94d', '#ffe9a8', '#ffd43b', '#dcefa8', '#cdeccf', '#7fd1ae', '#bfe9e4', '#c9e2fb', '#8cc4f5', '#dccff8', '#b39af0', '#e9dccb', '#a81932', '#5a2ca0', '#1f3fae', '#0b5d46', '#3a2140', '#16213a', '#12261f', '#2b1d14', '#1d1f23', '#000000'];
+export const ACCENTS = ['#1c1c1e', '#d6336c', '#b5305e', '#e0312f', '#d9480f', '#b7791f', '#e8b923', '#5c8a1e', '#2f9e44', '#2f7567', '#1489a6', '#2563c9', '#4450b8', '#6a45b0', '#a33bb8', '#ff6fae', '#7a4a2b', '#3c4650', '#ffffff'];
+
+// The parts of a style besides its colors. The first of each is how Ours comes.
+export const PARTS = {
+  btn: [['solid', 'Solid'], ['blend', 'Two-tone'], ['gloss', 'Glossy'], ['raised', '3D'], ['glow', 'Glow'], ['soft', 'Soft'], ['line', 'Outline']],
+  font: [['round', 'Rounded'], ['clean', 'Clean'], ['serif', 'Storybook'], ['modern', 'Modern'], ['poster', 'Poster'], ['type', 'Typewriter'], ['play', 'Playful']],
+  corner: [['soft', 'Soft'], ['round', 'Round'], ['sharp', 'Crisp']],
+  card: [['soft', 'Filled'], ['raised', 'Raised'], ['line', 'Outline'], ['glass', 'Glass']],
+  plan: [['tint', 'Tinted'], ['bold', 'Bold'], ['line', 'Outline']],
+  depth: [['1', 'Faint'], ['2', 'Medium'], ['3', 'Strong']],
+};
+const FONTS = {
+  round: 'ui-rounded, "SF Pro Rounded", system-ui, Inter, sans-serif',
+  clean: '-apple-system, system-ui, Inter, sans-serif',
+  serif: 'ui-serif, "New York", Georgia, serif',
+  modern: '"Avenir Next", Avenir, "Century Gothic", system-ui, sans-serif',
+  poster: 'Futura, "Jost", "Century Gothic", system-ui, sans-serif',
+  type: '"American Typewriter", "Courier New", ui-monospace, monospace',
+  play: '"Chalkboard SE", "Comic Sans MS", "Comic Neue", ui-rounded, system-ui, sans-serif',
+};
+export const fontOf = (id) => FONTS[id];
+
+// Whole looks: colors, paper, buttons, lettering, corners, cards and plans together.
+export const STYLES = [
+  ['Classic', '#fbfcfb', '#2f7567'],
+  ['Love letter', '#fbe3e6', '#b0254f', { paper: 'hearts', font: 'serif', card: 'raised' }],
+  ['Cotton candy', '#ffd3e4', '#b0307a', { paper: 'blend', btn: 'blend', corner: 'round', card: 'glass', depth: '3' }],
+  ['Daydream', '#d6eafd', '#2a68b0', { paper: 'clouds', btn: 'gloss', corner: 'round', depth: '3' }],
+  ['Garden', '#e3f1da', '#3c6b35', { paper: 'flowers', font: 'serif', btn: 'soft' }],
+  ['Sunset', '#ffe3c9', '#b83a1e', { paper: 'blend', font: 'modern', btn: 'blend', card: 'glass', depth: '3' }],
+  ['Picnic', '#fffaf3', '#c22f35', { paper: 'gingham', font: 'serif', btn: 'raised', card: 'raised' }],
+  ['Sticky note', '#fff2b3', '#7a4b00', { paper: 'lines', font: 'play', btn: 'raised', card: 'raised', plan: 'bold', depth: '2' }],
+  ['Notebook', '#fcfcf7', '#28509e', { paper: 'grid', font: 'type', btn: 'line', corner: 'sharp', card: 'line', plan: 'line' }],
+  ['Party', '#efe2ff', '#7a35c9', { paper: 'confetti', font: 'play', btn: 'raised', corner: 'round', plan: 'bold', depth: '3' }],
+  ['Seaside', '#d0eff0', '#0d6a80', { paper: 'waves', font: 'modern', btn: 'blend', depth: '2' }],
+  ['Minimal', '#ffffff', '#111111', { font: 'clean', btn: 'line', corner: 'sharp', card: 'line', plan: 'line' }],
+  ['Poster', '#ffd43b', '#1a1a1a', { font: 'poster', corner: 'sharp', card: 'raised', plan: 'bold' }],
+  ['Candy shop', '#ff9dc1', '#7a0c45', { paper: 'candy', font: 'play', btn: 'raised', corner: 'round', card: 'raised', plan: 'bold' }],
+  ['Retro', '#f6dfb8', '#a63d1b', { paper: 'stripes', font: 'poster', btn: 'raised', card: 'raised', plan: 'bold' }],
+  ['Starry night', '#121b2e', '#a9c6ff', { paper: 'night', btn: 'glow', corner: 'round', card: 'glass', depth: '3' }],
+  ['Mountain', '#10211b', '#8fd6b4', { paper: 'hills', font: 'modern', btn: 'gloss', card: 'glass', depth: '2' }],
+  ['Velvet', '#2d131b', '#ff9fb3', { paper: 'glow', font: 'serif', btn: 'blend', depth: '3' }],
+  ['Arcade', '#08090d', '#6dff9c', { paper: 'grid', font: 'type', btn: 'glow', corner: 'sharp', card: 'line', plan: 'line', depth: '2' }],
+  ['Cabin', '#251b15', '#f0b48a', { paper: 'stripes', font: 'serif', btn: 'soft' }],
+  ['Aurora', '#0c1526', '#6ff0d0', { paper: 'blend', btn: 'blend', corner: 'round', card: 'glass', depth: '3' }],
+  ['Gold leaf', '#15120a', '#e8c468', { paper: 'glow', font: 'serif', btn: 'line', corner: 'sharp', card: 'line' }],
+].map(([name, bg, accent, more]) => ({ id: name.toLowerCase().replace(' ', '-'), name, bg, accent, paper: 'plain', btn: 'solid', font: 'round', corner: 'soft', card: 'soft', plan: 'tint', depth: '1', ...more }));
 const KINDS = ['green', 'sky', 'amber', 'coral', 'violet', 'slate'];
 
 /* ---------- Color math, in OKLCH so steps look even ---------- */
@@ -44,6 +105,8 @@ function readable(hex, on, need) {
   for (let i = 0; i < 50 && on.some((b) => contrast(hex, b) < need); i++) { L += step; hex = toHex([L, C, H]); }
   return hex;
 }
+// A neighbor on the color wheel that looks good beside a color: pinks lean to purple, blues to violet.
+const beside = ([, C, H]) => (C < 0.04 ? H : (H + (H > 100 && H < 290 ? 50 : 315)) % 360);
 const apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 
 /* Event colors lead with the theme's own color, and none of the rest repeat it. */
@@ -73,15 +136,46 @@ export function tokens(t) {
   const card = dark ? toHex([L + 0.055, C, H]) : mix(bg, '#ffffff', 0.72);
   const soft = dark ? mix(bg, '#ffffff', 0.1) : mix(bg, toHex([0.45, Math.min(Math.max(C, 0.02), 0.1), H]), 0.085);
   const line = mix(bg, ink, dark ? 0.17 : 0.13);
-  const accent = readable(t.accent, [soft, bg], 4.5);
+  // What the paper can put behind the words.
+  const paper = PAPERS.find((p) => p.id === t.paper) || PAPERS[0], own = t.paper === 'photo';
+  const k = [0, 0.09, 0.16, 0.25][t.depth || 1] * paper.boost, seen = own ? [0, 0.16, 0.26, 0.36][t.depth || 1] : 0;
+  const raw = toLch(t.accent), other = toHex([raw[0], Math.max(raw[1], 0.1), beside(raw)]);
+  const a = mix(bg, t.accent, k), b = mix(bg, other, k), worst = own ? mix(bg, dark ? '#ffffff' : '#000000', seen) : null;
+  const behind = paper.id === 'plain' || paper.id === 'night' || own ? [soft, bg] : [soft, bg, a, b];
+  const accent = readable(readable(t.accent, behind, 4.5), [worst || bg], 3);
   const [aL, aC, aH] = toLch(accent);
-  const mate = toHex([aL, Math.max(aC, 0.1), aH + (aC < 0.04 ? 0 : 150)]);
+  const mate = aC < 0.04 ? toHex([dark ? 0.8 : 0.52, 0.13, 20]) : toHex([aL, Math.max(aC, 0.1), aH + 150]);
   const out = {
     bg, card, soft, ink, line, accent, mate,
-    dim: readable(mix(ink, bg, 0.36), [soft, bg], 4.5),
+    dim: readable(readable(mix(ink, bg, 0.36), behind, 4.5), [worst || bg], 3),
     on: best(accent), 'on-mate': best(mate),
   };
-  return { dark, vars: { ...out, ...eventColors(t) } };
+  const image = own ? `linear-gradient(${bg}, transparent 90px), linear-gradient(${alpha(bg, 1 - seen)}, ${alpha(bg, 1 - seen)}), var(--photo)` : paper.draw({ bg, a, b });
+  const look = {
+    paper: image, 'paper-size': own ? 'auto, auto, cover' : paper.size, 'paper-at': own ? '0 0, 0 0, center' : paper.pos, 'paper-rep': own || paper.id === 'hills' ? 'no-repeat' : 'repeat',
+    ...button(t.btn, out), font: FONTS[t.font] || FONTS.round,
+    r: { sharp: 0.32, round: 1.45 }[t.corner] || 1, pill: t.corner === 'sharp' ? '8px' : '99px',
+  };
+  return { dark, vars: { ...out, ...eventColors(t) }, look };
+}
+const alpha = (hex, k) => hex + Math.round(k * 255).toString(16).padStart(2, '0');
+// How buttons are painted. The ink on them is worked out again wherever the paint changes.
+export function button(kind, { bg, accent, on }) {
+  const flat = (c) => `linear-gradient(${c}, ${c})`, [L, C, H] = toLch(accent);
+  const out = { btn: flat(accent), 'btn-ink': on, 'btn-shadow': '0 0 #0000' };
+  if (kind === 'blend') {
+    const next = readable(toHex([L, Math.max(C, 0.09), beside([L, C, H])]), [on], 4.5);
+    out.btn = `linear-gradient(120deg, ${accent}, ${next})`;
+  }
+  if (kind === 'gloss') {
+    out.btn = `linear-gradient(${alpha('#ffffff', 0.34)}, ${alpha('#ffffff', 0.06)} 48%, #0000 50%), ${flat(accent)}`;
+    out['btn-shadow'] = `inset 0 1px 1px ${alpha('#ffffff', 0.5)}, 0 3px 10px ${alpha(accent, 0.35)}`;
+  }
+  if (kind === 'raised') out['btn-shadow'] = `0 4px 0 ${mix(accent, best(accent) === '#ffffff' ? '#000000' : bg, 0.42)}`;
+  if (kind === 'glow') out['btn-shadow'] = `0 0 22px ${alpha(accent, 0.6)}`;
+  if (kind === 'soft') { const wash = mix(bg, accent, 0.2); out.btn = flat(wash); out['btn-ink'] = readable(accent, [wash], 4.5); }
+  if (kind === 'line') { out.btn = flat(bg); out['btn-ink'] = accent; out['btn-shadow'] = `inset 0 0 0 2px ${accent}`; }
+  return out;
 }
 // The same theme after dark, for phones that switch at sunset.
 export function night(t) {
@@ -100,19 +194,28 @@ export function current() {
     const [day, dusk] = OLD[v.look] || OLD.evergreen;
     v = { id: v.mode === 'dark' ? dusk : day, auto: !v.mode };
   }
-  const t = THEMES.find((x) => x.id === v.id) || THEMES.find((x) => x.id === 'evergreen');
-  return { id: v.id === 'own' ? 'own' : t.id, bg: v.bg || t.bg, accent: v.accent || t.accent, cats: v.cats || {}, auto: v.auto ?? true };
+  const t = ALL.find((x) => x.id === v.id) || ALL[0], part = (k) => (PARTS[k].some(([id]) => id === v[k]) ? v[k] : PARTS[k][0][0]);
+  return {
+    id: v.id === 'own' ? 'own' : t.id, bg: v.bg || t.bg, accent: v.accent || t.accent, cats: v.cats || {}, auto: v.auto ?? true, paper: v.paper || 'plain',
+    ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, part(k)])),
+  };
 }
-export const nameOf = (t) => THEMES.find((x) => x.id === t.id)?.name || 'Your own';
+const same = (t, s) => ['bg', 'accent', 'paper', ...Object.keys(PARTS)].every((k) => t[k] === s[k]);
+export const styleOf = (t) => STYLES.find((s) => same(t, s));
+export const nameOf = (t) => styleOf(t)?.name || ALL.find((x) => x.id === t.id)?.name || 'Your own';
 
 const phoneDark = matchMedia('(prefers-color-scheme: dark)');
 export function apply(change) {
   const t = { ...current(), ...change };
-  const { dark, vars } = tokens(t.auto && phoneDark.matches ? night(t) : t);
-  const css = Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(';') + `;color-scheme:${dark ? 'dark' : 'light'}`;
-  document.documentElement.style.cssText = css + (document.documentElement.style.getPropertyValue('--kb') ? `;--kb:${document.documentElement.style.getPropertyValue('--kb')}` : '');
+  const { dark, vars, look } = tokens(t.auto && phoneDark.matches ? night(t) : t), root = document.documentElement;
+  const css = Object.entries({ ...vars, ...look }).map(([k, v]) => `--${k}:${v}`).join(';') + `;color-scheme:${dark ? 'dark' : 'light'}`;
+  const kb = root.style.getPropertyValue('--kb');
+  root.style.cssText = css + (kb && `;--kb:${kb}`) + (t.paper === 'photo' ? `;--photo:url(${photo()})` : '');
+  const data = { card: t.card, plan: t.plan };
+  Object.assign(root.dataset, data);
   // The strip behind the clock follows the page.
   for (const m of document.querySelectorAll('meta[name=theme-color]')) { const n = m.cloneNode(); n.content = vars.bg; m.replaceWith(n); }
-  try { localStorage.setItem(KEY, JSON.stringify({ ...t, css, night: t.auto ? phoneDark.matches : null })); } catch { /* the theme still shows until the app closes */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...t, css, data, night: t.auto ? phoneDark.matches : null })); } catch { /* the theme still shows until the app closes */ }
+  dispatchEvent(new Event('restyle'));
 }
 phoneDark.addEventListener('change', () => apply());

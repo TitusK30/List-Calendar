@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="icons/180.png?8">
 <script>
   // Colors are set before the first paint, so the page never flashes.
-  try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); if (v.css && (v.night === null || v.night === matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.style.cssText = v.css; for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = v.css.match(/--bg:([^;]+)/)[1]; } } catch {}
+  try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); if (v.css && (v.night === null || v.night === matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.style.cssText = v.css; Object.assign(document.documentElement.dataset, v.data || {}); for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = v.css.match(/--bg:([^;]+)/)[1]; } } catch {}
 </script>
 <link rel="stylesheet" href="app.css">
 </head>

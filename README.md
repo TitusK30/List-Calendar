@@ -20,6 +20,7 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 ## Where things live
 
 - **Calendar:** day, week and month views, plus a month with dots (`js/calendar.js`). Plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
+- **Style:** each phone picks its own colors, background, buttons, lettering and shapes (`js/looks.js`, `js/papers.js`, `js/style.js`). Text colors are worked out so every mix stays readable.
 - **Weather:** high, low and a picture for each day, from Open-Meteo, for a rounded location kept on the phone (`js/weather.js`). Off until asked for.
 - **To do:** things to do by day, with a time, a person, a category or a repeat (`js/todos.js`). They also show on their day in the calendar.
 - **Categories:** shared names and colors for plans and to-dos (`js/cats.js`).

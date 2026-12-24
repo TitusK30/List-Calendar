@@ -173,11 +173,11 @@ export function edit(k, start = {}) {
     v.r = r;
     if (r && !day.value) { day.value = D.today(); day.dispatchEvent(new Event('change')); }
   }, 'Repeat');
-  const save = h('button.main.stick', { type: 'submit' }, 'Save');
+  const save = h('button.main', { type: 'submit', form: 'taskform' }, 'Save');
   const ready = () => { save.disabled = !title.input.value.trim(); };
   title.input.addEventListener('input', ready);
   ready();
-  sheet(k ? 'Edit to-do' : 'New to-do', h('form.stack', { onsubmit: (e) => {
+  sheet(k ? 'Edit to-do' : 'New to-do', h('form.stack', { id: 'taskform', onsubmit: (e) => {
     e.preventDefault();
     const t = title.input.value.trim();
     if (!t) return;
@@ -190,8 +190,8 @@ export function edit(k, start = {}) {
   h('div.group', null, h('div.line', null, h('span', null, 'Day'), dayPill, noDay), timeLine,
     h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent)),
   picker(v.c, (c) => { v.c = c; }, true),
-  people, repeat, note.wrap, save,
-  k && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(k.id, k.t); } }, 'Delete')));
+  people, repeat, note.wrap),
+  { foot: [k && h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(k.id, k.t); } }, 'Delete'), save] });
 }
 
 /* ---------- Adding quickly ---------- */

@@ -122,6 +122,11 @@ export function small(d) {
   const w = on(d);
   return w && h('span.wxs', { role: 'img', 'aria-label': say(w) }, picture(w.art), h('b', null, `${w.hi}°`), h('small', null, `${w.lo}°`));
 }
+export function badge(d) {
+  const w = on(d);
+  if (w) return { say: `Today: ${say(w)}`, show: [picture(w.art), h('span', null, h('b', null, `${w.hi}°`), h('small', null, `${w.lo}°`))] };
+  return set.on || set.no ? null : { say: 'Show the weather', show: [picture('part')] };
+}
 // The whole story for one day. `back` is where its settings return to.
 export function card(d, back) {
   if (!set.on) return set.no || d < D.today() ? null : h('button.wxask', { onclick: ask }, picture('part'), h('span', null, 'Show the weather'), icon('next'));

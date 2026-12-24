@@ -10,7 +10,7 @@ export function h(spec, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k.startsWith('--')) el.style.setProperty(k, v);
-    else if (k in el && k !== 'role') el[k] = v;
+    else if (k in el && k !== 'role' && k !== 'form') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
   el.append(...kids.flat(Infinity).filter((x) => x != null && x !== false));
@@ -113,7 +113,8 @@ export const hideToast = () => $('#toast').classList.remove('in');
 let closing, onClose, opener;
 export const sheetOpen = () => document.body.classList.contains('behind');
 
-export function sheet(title, content, { focus, closed, back } = {}) {
+// `foot` stays put under the contents, however long they are.
+export function sheet(title, content, { focus, closed, back, foot } = {}) {
   const el = $('#sheet'), was = sheetOpen() ? el.offsetHeight : 0;
   if (sheetOpen()) onClose?.();
   else opener = document.activeElement;
@@ -125,8 +126,10 @@ export function sheet(title, content, { focus, closed, back } = {}) {
   el.replaceChildren(
     h('div.grab', null, h('div', null, back && h('button.round.back', { 'aria-label': 'Back', onclick: back }, icon('back')), h('h2', null, title), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('x')))),
     body,
+    foot ? h('div.foot', null, foot) : '',
   );
-  el.style.transform = '';
+  el.classList.toggle('footed', !!foot);
+  el.style.cssText = '';
   if (was) {
     // One popup turning into another glides to its new height.
     animate(body, [{ opacity: 0 }, { opacity: 1 }], 260);
@@ -144,9 +147,11 @@ export function sheet(title, content, { focus, closed, back } = {}) {
 export function closeSheet() {
   if (!sheetOpen()) return;
   const el = $('#sheet');
+  // Leaving with the keyboard up, it keeps its shape and drops in one move.
+  const kb = getComputedStyle(document.documentElement).getPropertyValue('--kb');
+  el.style.cssText = `bottom:${kb};max-height:${el.offsetHeight}px;--out:${kb}`;
   document.activeElement?.blur();
   el.classList.remove('in', 'drag');
-  el.style.transform = '';
   document.body.classList.remove('behind');
   $('#shade').style.opacity = '';
   $('#app').inert = false;
@@ -543,6 +548,7 @@ export function setup() {
   // Keep sheets sitting on top of the keyboard, and the page itself still.
   const vv = window.visualViewport;
   if (vv) {
+    let blind = false, wait, last = 0, gliding;
     const typing = () => document.activeElement?.matches('textarea, input:not([type=checkbox], [type=date], [type=time], [type=color], [type=file])');
     const fit = () => {
       // iPhones shrink innerHeight together with the visible part, so compare with the page itself.
@@ -551,8 +557,15 @@ export function setup() {
       if (kb <= 80) kb = 0;
       // Some versions never report the keyboard. Then leave the usual room for one.
       if (!kb && blind && typing()) kb = Math.round(full * .46);
+      const el = $('#sheet'), moved = kb !== last && sheetOpen(), from = moved && el.getBoundingClientRect().top;
+      last = kb;
       document.documentElement.style.setProperty('--kb', kb + 'px');
       document.body.classList.toggle('kb', kb > 0);
+      // The popup changes size and place at once, then glides there from where it was.
+      if (moved) {
+        gliding?.cancel();
+        gliding = animate(el, [{ transform: `translateY(${from - el.offsetTop}px)` }, { transform: 'none' }], 440);
+      }
       if (scrollY || vv.offsetTop) scrollTo(0, 0);
       if (kb && sheetOpen() && typing()) requestAnimationFrame(show);
     };
@@ -560,12 +573,10 @@ export function setup() {
     const show = () => {
       const body = $('#sheet .body'), at = document.activeElement;
       if (!body?.contains(at)) return;
-      const a = at.getBoundingClientRect(), b = body.getBoundingClientRect(), save = $('.stick', body);
-      const low = Math.min(b.bottom - 56, save ? save.getBoundingClientRect().top - 14 : Infinity);
+      const a = at.getBoundingClientRect(), b = body.getBoundingClientRect(), low = b.bottom - ($('#sheet .foot') ? 10 : 56);
       if (a.bottom > low) body.scrollTop += a.bottom - low;
       else if (a.top < b.top) body.scrollTop -= b.top - a.top + 8;
     };
-    let blind = false, wait;
     const phone = /iPhone|iPod/.test(navigator.userAgent);
     document.addEventListener('focusin', () => {
       clearTimeout(wait);

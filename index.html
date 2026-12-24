@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ours</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content">
+<meta name="description" content="A shared calendar and buy list for two.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121615" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ours">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no, date=no, address=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" hidden>
+  <header>
+    <h1><button id="title" type="button" aria-label="Go to today"></button></h1>
+    <button id="people" type="button" aria-label="The two of you"></button>
+  </header>
+  <main id="pages">
+    <section class="page" id="cal" aria-label="Calendar">
+      <div class="dow" aria-hidden="true"></div>
+      <div id="pager"><div id="track"></div></div>
+      <div class="scroll" id="agenda">
+        <div class="gothead"><h2 id="dayname"></h2><button id="today" class="pill" type="button">Today</button></div>
+        <div class="rows" id="dayrows"></div>
+        <p class="empty" id="dayempty"></p>
+        <h2 id="soonname">Coming up</h2>
+        <div class="rows" id="soonrows"></div>
+      </div>
+    </section>
+    <section class="page" id="list" aria-label="Buy list">
+      <form id="add" class="field" autocomplete="off">
+        <input id="additem" type="text" placeholder="Add something to buy" aria-label="Add something to buy" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
+        <button class="x" type="button" aria-label="Clear text"></button>
+        <button class="go" type="submit" aria-label="Add"></button>
+      </form>
+      <div class="scroll" id="listscroll">
+        <div class="rows" id="todo"></div>
+        <div class="empty big" id="listempty"></div>
+        <div class="gothead" id="gothead"><h2>Got it</h2><button class="pill" id="clear" type="button">Clear</button></div>
+        <div class="rows" id="done"></div>
+      </div>
+    </section>
+  </main>
+  <nav>
+    <div class="tabs" role="tablist">
+      <i id="thumb"></i>
+      <button role="tab" type="button" data-tab="cal"></button>
+      <button role="tab" type="button" data-tab="list"></button>
+    </div>
+    <button id="plus" type="button" aria-label="Add"></button>
+  </nav>
+</div>
+<div id="welcome" hidden></div>
+<div id="shade"></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

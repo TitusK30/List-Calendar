@@ -1,0 +1,377 @@
+// Touch and motion building blocks: elements, sheets, swipes, drags, toasts.
+export const $ = (q, root = document) => root.querySelector(q);
+
+// h('button.main', { onclick }, 'text', child) -> element. Strings are always text, never markup.
+export function h(spec, props, ...kids) {
+  const [tag, ...cls] = spec.split('.');
+  const el = document.createElement(tag || 'div');
+  if (cls.length) el.className = cls.join(' ');
+  if (tag === 'button') el.type = 'button';
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('--')) el.style.setProperty(k, v);
+    else if (k in el && k !== 'role') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x != null && x !== false));
+  return el;
+}
+
+const PATHS = {
+  x: 'M5 5l14 14M19 5L5 19',
+  plus: 'M12 4v16M4 12h16',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  grip: 'M5 8.5h14M5 15.5h14',
+  cal: 'M4 9.5h16M8 3v4M16 3v4M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5z',
+  bag: 'M5.5 8h13l1 10.5a2 2 0 0 1-2 2.2h-11a2 2 0 0 1-2-2.2zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
+  next: 'M9 5l7 7-7 7',
+  share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
+  square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
+};
+export function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', PATHS[name]);
+  svg.append(p);
+  return svg;
+}
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const SPRING = 'cubic-bezier(.22,1,.36,1)';
+export const buzz = (ms = 8) => navigator.vibrate?.(ms);
+export const animate = (el, frames, ms = 420) => el.animate(frames, { duration: calm.matches ? 1 : ms, easing: SPRING });
+const gone = (a) => a.finished.catch(() => {});
+
+// A text box with an x that empties it in one tap.
+export function field(props, cls = '') {
+  const input = h('input', { type: 'text', autocomplete: 'off', ...props });
+  const wrap = h('div.field' + cls, null, input, h('button.x', { 'aria-label': 'Clear text' }, icon('x')));
+  clearable(wrap, input);
+  return { wrap, input };
+}
+export function clearable(wrap, input) {
+  const x = $('.x', wrap);
+  const show = () => { wrap.classList.toggle('has', !!input.value); x.tabIndex = input.value ? 0 : -1; };
+  // Holding on to the press keeps the keyboard up while the text clears.
+  x.addEventListener('pointerdown', (e) => e.preventDefault());
+  x.addEventListener('click', () => { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus({ preventScroll: true }); });
+  input.addEventListener('input', show);
+  show();
+  return show;
+}
+
+/* Toast */
+let toastTimer;
+export function toast(text, action, fn) {
+  const el = $('#toast');
+  el.replaceChildren(h('span', null, text), ...(action ? [h('button', { onclick: () => { hideToast(); fn(); } }, action)] : []));
+  el.classList.add('in');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, action ? 5000 : 2800);
+}
+export const hideToast = () => $('#toast').classList.remove('in');
+
+/* Sheet */
+let closing, onClose, opener;
+export const sheetOpen = () => document.body.classList.contains('behind');
+
+export function sheet(title, content, { focus, closed } = {}) {
+  const el = $('#sheet');
+  if (sheetOpen()) onClose?.();
+  else opener = document.activeElement;
+  clearTimeout(closing);
+  onClose = closed;
+  el.hidden = false;
+  el.setAttribute('aria-label', title);
+  const body = h('div.body', null, content);
+  el.replaceChildren(
+    h('div.grab', null, h('div', null, h('h2', null, title), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('x')))),
+    body,
+  );
+  if (sheetOpen()) animate(body, [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], 380);
+  el.style.transform = '';
+  el.offsetHeight; // settle the starting position so the slide runs
+  el.classList.add('in');
+  document.body.classList.add('behind');
+  $('#app').inert = true;
+  hideToast();
+  el.tabIndex = -1;
+  (focus || el).focus({ preventScroll: true });
+}
+
+export function closeSheet() {
+  if (!sheetOpen()) return;
+  const el = $('#sheet');
+  document.activeElement?.blur();
+  el.classList.remove('in', 'drag');
+  el.style.transform = '';
+  document.body.classList.remove('behind');
+  $('#shade').style.opacity = '';
+  $('#app').inert = false;
+  closing = setTimeout(() => { el.hidden = true; el.replaceChildren(); }, 450);
+  const f = onClose;
+  onClose = null;
+  f?.();
+  if (opener?.isConnected && !opener.matches('input')) opener.focus({ preventScroll: true });
+}
+
+function setupSheet() {
+  const el = $('#sheet'), shade = $('#shade');
+  shade.addEventListener('click', closeSheet);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  // Pull down on the top of the sheet to put it away.
+  drag(el, {
+    accept: (e) => e.target.closest('.grab') && !e.target.closest('button'),
+    axis: 'y',
+    start: () => { el.classList.add('drag'); shade.style.transition = 'none'; },
+    move: ({ dy }) => {
+      el.style.transform = `translateY(${dy > 0 ? dy : dy / 6}px)`;
+      shade.style.opacity = Math.max(0, 1 - Math.max(0, dy) / el.offsetHeight);
+    },
+    end: ({ dy, vy }) => {
+      shade.style.transition = '';
+      el.classList.remove('drag');
+      if (dy > el.offsetHeight * .35 || vy > .5) closeSheet();
+      else { el.style.transform = ''; shade.style.opacity = ''; }
+    },
+  });
+}
+
+/* Dragging */
+// One finger, one direction: the gesture starts only after a clear move along its axis.
+let swallow = 0;
+export function drag(el, { accept = () => true, axis = 'x', start, move, end }) {
+  let id = null, x0, y0, on, trail;
+  el.addEventListener('pointerdown', (e) => {
+    if (id !== null || !e.isPrimary || e.button || !accept(e)) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; on = false; trail = [];
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    if (reordering && !on) { id = null; return; }
+    let dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!on) {
+      const along = Math.abs(axis === 'x' ? dx : dy), across = Math.abs(axis === 'x' ? dy : dx);
+      if (across > 10 && across > along) { id = null; return; }
+      if (along < 8) return;
+      on = true;
+      x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
+      try { el.setPointerCapture(id); } catch { /* the finger already lifted */ }
+      start?.(e);
+    }
+    trail.push([e.timeStamp, dx, dy]);
+    while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift();
+    move({ dx, dy, x: e.clientX, y: e.clientY });
+  });
+  const stop = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (!on) return;
+    swallow = performance.now() + 60;
+    const a = trail[0], b = trail.at(-1), ms = Math.max(16, e.timeStamp - a[0]);
+    const cancelled = e.type === 'pointercancel';
+    end({ dx: cancelled ? 0 : b[1], dy: cancelled ? 0 : b[2], vx: cancelled ? 0 : (b[1] - a[1]) / ms, vy: cancelled ? 0 : (b[2] - a[2]) / ms, cancelled });
+  };
+  el.addEventListener('pointerup', stop);
+  el.addEventListener('pointercancel', stop);
+}
+
+/* Swipe to delete */
+let openRow = null;
+export function closeRow() {
+  if (!openRow) return;
+  const { row, face } = openRow;
+  openRow = null;
+  slide(face, 0).then(() => { if (openRow?.row !== row) row.classList.remove('open', 'far'); });
+}
+const xOf = (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+function slide(face, x, ms = 420) {
+  const from = xOf(face);
+  face.getAnimations().forEach((a) => a.id === 'slide' && a.cancel());
+  face.style.transform = x ? `translateX(${x}px)` : '';
+  const a = animate(face, [{ transform: `translateX(${from}px)` }, { transform: `translateX(${x}px)` }], ms);
+  a.id = 'slide';
+  return gone(a);
+}
+
+export function swipeRow(row, face, onDelete) {
+  let base = 0;
+  const run = async () => {
+    openRow = null;
+    row.classList.add('open');
+    buzz(12);
+    await slide(face, -row.offsetWidth - 20, 240);
+    onDelete();
+  };
+  row.prepend(h('button.del', { 'aria-label': 'Delete', tabIndex: -1, onclick: run }, h('span', null, 'Delete')));
+  drag(row, {
+    start: () => {
+      if (openRow && openRow.row !== row) closeRow();
+      base = xOf(face);
+      face.getAnimations().forEach((a) => a.id === 'slide' && a.cancel());
+      row.classList.add('moving');
+    },
+    move: ({ dx }) => {
+      let x = base + dx;
+      if (x > 0) x /= 8;
+      face.style.transform = `translateX(${x}px)`;
+      const far = -x > row.offsetWidth * .5;
+      if (far !== row.classList.contains('far')) { row.classList.toggle('far', far); if (far) buzz(); }
+    },
+    end: ({ dx, vx, cancelled }) => {
+      row.classList.remove('moving');
+      const x = cancelled ? 0 : base + dx;
+      if (!cancelled && (-x > row.offsetWidth * .5 || (vx < -.9 && -x > 90))) return run();
+      if (-x > 40 && vx < .3) { row.classList.add('open'); openRow = { row, face }; slide(face, -84); }
+      else { openRow = null; row.classList.add('open'); slide(face, 0).then(() => { if (openRow?.row !== row) row.classList.remove('open', 'far'); }); }
+    },
+  });
+}
+
+/* Keep rows in step with data, moving them smoothly instead of redrawing */
+export function rows(box, items, make, still) {
+  const old = new Map([...box.children].filter((c) => !c.dataset.leaving).map((c) => [c.dataset.key, c]));
+  const before = new Map([...old].map(([k, c]) => [k, c.getBoundingClientRect().top]));
+  const top = box.getBoundingClientRect().top;
+  let at = null;
+  const fresh = [];
+  for (const it of items) {
+    let el = old.get(it.key);
+    if (!el) { el = make(it); el.dataset.key = it.key; fresh.push(el); }
+    old.delete(it.key);
+    el.update(it);
+    const want = at ? at.nextSibling : box.firstChild;
+    if (want !== el) box.insertBefore(el, want);
+    at = el;
+  }
+  for (const el of old.values()) {
+    if (still) { el.remove(); continue; }
+    // Leaving rows fold away in place.
+    el.dataset.leaving = 1;
+    el.style.pointerEvents = 'none';
+    gone(animate(el, [{ height: el.offsetHeight + 'px', opacity: 1, marginBottom: '8px' }, { height: 0, opacity: 0, marginBottom: 0 }], 320)).then(() => el.remove());
+  }
+  if (still) return;
+  for (const el of fresh) {
+    animate(el, [{ height: 0, opacity: 0, marginBottom: 0 }, { height: el.offsetHeight + 'px', opacity: 1, marginBottom: '8px' }], 380);
+  }
+  if (fresh.length || old.size) return; // folding already moves the neighbours
+  const shift = box.getBoundingClientRect().top - top;
+  for (const [k, y] of before) {
+    const el = [...box.children].find((c) => c.dataset.key === k);
+    const d = el ? y + shift - el.getBoundingClientRect().top : 0;
+    if (Math.abs(d) > 1) animate(el, [{ transform: `translateY(${d}px)` }, { transform: 'none' }]);
+  }
+}
+
+/* Drag to reorder by the handle */
+export let reordering = false;
+export function reorder(row, grip, scroller, onDrop) {
+  let sibs, from, to, step, y0, scroll0, raf, last;
+  const place = () => {
+    const box = scroller.getBoundingClientRect();
+    if (last < box.top + 60) scroller.scrollTop -= 7;
+    else if (last > box.bottom - 150) scroller.scrollTop += 7;
+    const dy = last - y0 + scroller.scrollTop - scroll0;
+    row.style.transform = `translateY(${dy}px)`;
+    const mid = sibs[from].top + sibs[from].h / 2 + dy;
+    let n = sibs.filter((s, i) => i !== from && s.top + s.h / 2 < mid).length;
+    if (n !== to) {
+      to = n;
+      buzz(5);
+      sibs.forEach((s, i) => {
+        if (i === from) return;
+        const d = i > from && i <= to ? -step : i < from && i >= to ? step : 0;
+        s.el.style.transform = d ? `translateY(${d}px)` : '';
+      });
+    }
+    raf = requestAnimationFrame(place);
+  };
+  // Up or down, or a short hold, picks the row up. Sideways is left for swiping it away.
+  let undecided = null;
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button || reordering || !e.isPrimary) return;
+    undecided?.();
+    const x = e.clientX, y = e.clientY;
+    const lift = (at) => { undecided(); begin(e.pointerId, at); };
+    const look = (ev) => {
+      const dx = Math.abs(ev.clientX - x), dy = Math.abs(ev.clientY - y);
+      if (dx > 6 && dx > dy) undecided();
+      else if (dy > 4) lift(ev.clientY);
+    };
+    const hold = setTimeout(() => lift(y), 200);
+    const stop = () => undecided?.();
+    undecided = () => {
+      clearTimeout(hold);
+      undecided = null;
+      grip.removeEventListener('pointermove', look);
+      grip.removeEventListener('pointerup', stop);
+      grip.removeEventListener('pointercancel', stop);
+    };
+    grip.addEventListener('pointermove', look);
+    grip.addEventListener('pointerup', stop);
+    grip.addEventListener('pointercancel', stop);
+  });
+  const begin = (pointer, y) => {
+    closeRow();
+    reordering = true;
+    try { grip.setPointerCapture(pointer); } catch { /* the finger already lifted */ }
+    const list = [...row.parentNode.children].filter((c) => !c.dataset.leaving);
+    sibs = list.map((el) => ({ el, top: el.offsetTop, h: el.offsetHeight }));
+    from = to = list.indexOf(row);
+    step = row.offsetHeight + 8;
+    y0 = last = y;
+    scroll0 = scroller.scrollTop;
+    sibs.forEach((s, i) => { if (i !== from) s.el.style.transition = `transform .32s ${SPRING}`; });
+    row.classList.add('lift');
+    buzz(10);
+    raf = requestAnimationFrame(place);
+    const move = (ev) => { last = ev.clientY; };
+    const up = async () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      cancelAnimationFrame(raf);
+      const others = sibs.filter((_, i) => i !== from);
+      const rest = to > from ? sibs[to].top + sibs[to].h - sibs[from].h - sibs[from].top : sibs[to].top - sibs[from].top;
+      const now = row.style.transform || 'none';
+      row.classList.remove('lift');
+      row.style.transform = `translateY(${rest}px)`;
+      await gone(animate(row, [{ transform: now }, { transform: `translateY(${rest}px)` }], 260));
+      sibs.forEach((s) => { s.el.style.transition = 'none'; s.el.style.transform = ''; });
+      if (to !== from) row.parentNode.insertBefore(row, others[to]?.el || null);
+      row.offsetHeight;
+      sibs.forEach((s) => { s.el.style.transition = ''; });
+      reordering = false;
+      onDrop(others[to - 1]?.el.dataset.key, others[to]?.el.dataset.key, to !== from);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  };
+}
+
+export function setup() {
+  setupSheet();
+  // Lets iOS show pressed states on touch.
+  document.addEventListener('touchstart', () => {}, { passive: true });
+  // The tap that ends a drag must not also press what is under it.
+  document.addEventListener('click', (e) => { if (performance.now() < swallow) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('pointerdown', (e) => { if (openRow && !openRow.row.contains(e.target)) closeRow(); }, true);
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  // Keep sheets sitting on top of the keyboard, and the page itself still.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => {
+      const kb = Math.max(0, Math.round(innerHeight - vv.height));
+      const up = kb > 80;
+      document.documentElement.style.setProperty('--kb', (up ? kb : 0) + 'px');
+      document.body.classList.toggle('kb', up);
+      if (scrollY || vv.offsetTop) scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+  }
+}

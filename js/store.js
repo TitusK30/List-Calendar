@@ -1,0 +1,177 @@
+// Local-first store. Every record is a set of fields, and each field carries the
+// moment it was changed, so two phones editing at once never lose each other's work.
+import { API } from './config.js';
+
+const KEY = 'ours.v1';
+const PUSH = 200;
+const rand = (n, abc = 'abcdefghijkmnpqrstuvwxyz23456789') =>
+  Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => abc[b % abc.length]).join('');
+
+const blank = () => ({ dev: rand(6), name: '', ready: false, token: '', cursor: 0, clock: 0, rec: {}, out: {} });
+
+let s = load();
+let timer = 0, running = null, failures = 0, firstSync = true;
+const listeners = new Set();
+export const status = { state: 'idle', at: 0 };
+
+function load() {
+  try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return blank(); }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { emit({ error: 'full' }); }
+}
+const emit = (e = {}) => listeners.forEach((f) => f(e));
+export const onChange = (f) => listeners.add(f);
+
+export const me = () => ({ name: s.name, ready: s.ready, dev: s.dev, linked: !!s.token });
+export const pending = () => Object.keys(s.out).length;
+export const newId = (kind) => `${kind}_${rand(12)}`;
+
+const stamp = () => {
+  s.clock = Math.max(Date.now(), s.clock + 1);
+  return String(s.clock).padStart(15, '0') + s.dev;
+};
+
+export function get(id) {
+  const r = s.rec[id];
+  if (!r) return null;
+  const o = { id };
+  for (const k in r) o[k] = r[k][0];
+  return o;
+}
+export function all(kind) {
+  const out = [];
+  for (const id in s.rec) if (id.startsWith(kind + '_') && !s.rec[id].del?.[0]) out.push(get(id));
+  return out;
+}
+
+export function set(id, fields) {
+  const r = (s.rec[id] ??= {});
+  for (const k in fields) {
+    if (r[k] && r[k][0] === fields[k]) continue;
+    r[k] = [fields[k], stamp()];
+    s.out[`${id}|${k}`] = 1;
+  }
+  save();
+  emit();
+  soon(250);
+}
+export const remove = (id) => set(id, { del: 1 });
+export const restore = (id) => set(id, { del: 0 });
+
+export function setName(name) {
+  s.name = name.trim();
+  s.ready = true;
+  set(`m_${s.dev}`, { name: s.name });
+}
+
+export function partner() {
+  const mine = s.name.toLowerCase();
+  const others = all('m').filter((m) => m.id !== `m_${s.dev}` && m.name);
+  // A replaced phone leaves an old entry behind, so prefer a name that isn't ours.
+  return others.find((m) => m.name.toLowerCase() !== mine) || others[0] || null;
+}
+
+async function call(path, body) {
+  if (!API) throw Object.assign(new Error('off'), { code: 'off' });
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    // Text body keeps this a "simple" request, so there is no extra round trip.
+    const res = await fetch(API + path, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'server'), { code: data.error || 'server' });
+    return data;
+  } finally { clearTimeout(t); }
+}
+
+let creating = null;
+const ensureSpace = () => (creating ??= (async () => {
+  if (!s.token) { s.token = (await call('/new', {})).token; s.cursor = 0; save(); }
+})().finally(() => { creating = null; }));
+
+export async function inviteCode() {
+  await ensureSpace();
+  return call('/code', { token: s.token });
+}
+
+// Join the other person's space. Anything already on this phone comes along.
+export async function join(code) {
+  await running?.catch(() => {});
+  const { token } = await call('/join', { code });
+  s.token = token;
+  s.cursor = 0;
+  for (const id in s.rec) for (const k in s.rec[id]) s.out[`${id}|${k}`] = 1;
+  save();
+  await sync();
+}
+
+export function leave() {
+  const token = s.token;
+  if (token) call('/leave', { token }).catch(() => {});
+  localStorage.removeItem(KEY);
+  s = blank();
+}
+
+export function sync() {
+  if (running) return running;
+  running = run().finally(() => { running = null; });
+  return running;
+}
+
+async function run() {
+  if (!s.ready) return;
+  try {
+    await ensureSpace();
+    const touched = new Set();
+    for (let more = true; more;) {
+      const keys = Object.keys(s.out).slice(0, PUSH);
+      const push = keys.map((key) => {
+        const [id, k] = key.split('|');
+        const [v, ts] = s.rec[id][k];
+        return [id, k, JSON.stringify(v), ts];
+      });
+      const res = await call('/sync', { token: s.token, since: s.cursor, push });
+      push.forEach(([id, k, , ts], i) => { if (s.rec[id]?.[k]?.[1] === ts) delete s.out[keys[i]]; });
+      for (const [id, k, v, ts] of res.changes) {
+        s.clock = Math.max(s.clock, +ts.slice(0, 15));
+        const r = (s.rec[id] ??= {});
+        if (r[k] && r[k][1] >= ts) continue;
+        r[k] = [JSON.parse(v), ts];
+        delete s.out[`${id}|${k}`];
+        if (ts.slice(15) !== s.dev) touched.add(id);
+      }
+      s.cursor = res.seq;
+      more = res.more || Object.keys(s.out).length > 0;
+    }
+    save();
+    failures = 0;
+    Object.assign(status, { state: 'ok', at: Date.now() });
+    emit({ touched, first: firstSync });
+    firstSync = false;
+  } catch (e) {
+    failures++;
+    status.state = e.code === 'off' ? 'off' : e.code === 'gone' ? 'gone' : 'offline';
+    save();
+    emit();
+  }
+}
+
+function soon(ms) {
+  clearTimeout(timer);
+  timer = setTimeout(tick, ms);
+}
+async function tick() {
+  if (document.hidden) return;
+  await sync();
+  soon(Math.min(4000 * 2 ** failures, 60000));
+}
+
+export function start() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (pending()) sync(); }
+    else { firstSync = true; failures = 0; soon(0); }
+  });
+  addEventListener('online', () => { failures = 0; soon(0); });
+  soon(0);
+}

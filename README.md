@@ -1,1 +1,22 @@
-# List-Calendar
+# Ours
+
+A shared calendar and buy list for two. It opens from a link, lives on the iPhone Home Screen, and links two phones with a six character join code. There are no accounts.
+
+## Put it on a phone
+
+1. Open https://titusk30.github.io/List-Calendar/ in Safari.
+2. Tap Share, then Add to Home Screen.
+3. Open the new app. One person taps **Start ours** and gets a code. The other taps **I have a code**.
+
+Set it up inside the Home Screen app, not in Safari, because the two keep separate storage.
+
+## How it works
+
+- Plain HTML, CSS and JavaScript with no build step. GitHub Pages serves the `main` branch as is.
+- Everything is saved on the phone first, so it works offline. Changes sync when the app opens, and every few seconds while it is open.
+- `worker/` is the sync service: a Cloudflare Worker with a D1 database bound as `DB`, set up from `schema.sql`. Its address goes in `js/config.js`.
+- Each field of each item keeps the time it was changed, and the newest change wins.
+
+## Releasing
+
+Raise `VERSION` in `sw.js` with every change, so phones fetch the new files. They show up the next time the app is opened.

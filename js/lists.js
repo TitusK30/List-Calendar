@@ -323,7 +323,7 @@ function newList() {
     S.set(id, { name, ord: Date.now() });
     choose(id);
   };
-  const ideas = ['To do', 'Packing', 'Gift ideas'].filter((n) => !lists().some((g) => g.name === n));
+  const ideas = ['Packing', 'Gift ideas', 'House'].filter((n) => !lists().some((g) => g.name === n));
   sheet('New list', h('form.stack', { onsubmit: (e) => { e.preventDefault(); make(f.input.value.trim()); } }, f.wrap,
     h('button.main', { type: 'submit' }, 'Make the list'),
     ideas.length > 0 && h('div.chips', null, ideas.map((n) => h('button.chip', { onclick: () => make(n) }, icon('plus'), n)))));

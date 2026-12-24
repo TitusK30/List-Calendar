@@ -181,7 +181,7 @@ async function run() {
 }
 
 // What the other person did since this phone last looked, one line per thing.
-const TOLD = /^[eitdgj]_/;
+const TOLD = /^[eitdgjk]_/;
 function note(id, { isNew, keys }) {
   if (!TOLD.test(id)) return;
   const had = s.news.find((n) => n.id === id);

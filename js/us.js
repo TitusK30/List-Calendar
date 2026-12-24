@@ -3,9 +3,10 @@
 import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
-import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, eventColors, nameOf } from './looks.js';
+import * as Cats from './cats.js';
+import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, nameOf } from './looks.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popup, closePopup, popupOpen, swipeRow, animate, buzz, seg } from './ui.js';
-import { COLORS, colorVar, colorName, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
+import { COLORS, colorVar, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
 
 let shell = { plan() {}, show() {} };
 export const setup = (hooks) => { shell = hooks; };
@@ -235,15 +236,15 @@ const label = (id) => { const r = S.get(id); return r?.t || r?.name || ''; };
 export const newsCount = () => S.news().filter((n) => label(n.id)).length;
 export function whatsNew() {
   const list = S.news().filter((n) => label(n.id));
-  const where = (id) => ({ e: 'Calendar', i: 'Buy list', t: S.get(S.get(id)?.l)?.name || 'Lists', d: 'Dinners', g: 'Lists', j: 'Date night jar' }[id[0]]);
+  const where = (id) => ({ e: 'Calendar', i: 'Buy list', t: S.get(S.get(id)?.l)?.name || 'Lists', d: 'Dinners', g: 'Lists', j: 'Date night jar', k: 'To do' }[id[0]]);
   sheet(`New from ${partnerName()}`, h('div.group', null, list.map((n) =>
-    h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : n.what === 'urgent' ? `Marked ${label(n.id)} urgent` : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
+    h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : n.id[0] === 'k' && n.what === 'got' ? `Finished ${label(n.id)}` : n.what === 'urgent' ? `Marked ${label(n.id)} urgent` : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
   { closed: S.clearNews });
 }
 
 /* ---------- Colors ---------- */
 function looks() {
-  const themes = h('div.themes', { role: 'radiogroup', 'aria-label': 'Theme' }), own = h('div.stack'), kinds = h('div.group');
+  const themes = h('div.themes', { role: 'radiogroup', 'aria-label': 'Theme' }), own = h('div.stack');
   const auto = h('input.switch', { type: 'checkbox', role: 'switch', checked: current().auto, 'aria-label': 'Go dark when my phone does', onchange: () => { apply({ auto: auto.checked }); draw(); } });
   // Choosing a color means wanting to see it now, so it switches off going dark.
   const choose = (change) => { apply({ auto: false, ...change }); auto.checked = current().auto; buzz(5); draw(); };
@@ -276,23 +277,14 @@ function looks() {
     }));
     own.replaceChildren(strip('Background', BACKGROUNDS, now.bg, 'bg'), strip('Buttons', ACCENTS, now.accent, 'accent'));
     own.querySelectorAll('.wells').forEach((x, i) => { x.scrollLeft = scrolled[i] || 0; });
-    const shown = eventColors(now);
     reset.hidden = !Object.keys(now.cats).length;
-    kinds.querySelectorAll('.well').forEach((w, i) => { const c = shown[COLORS[i][0]]; w.style.setProperty('--c', c); w.firstChild.value = c; });
   }
   const reset = h('button.plain', { onclick: () => choose({ cats: {}, auto: current().auto }) }, 'Use the theme’s event colors');
-  kinds.append(...COLORS.map(([c]) => {
-    const f = field({ value: colorName(c), 'aria-label': `Name for ${colorName(c)}`, maxLength: 20, enterkeyhint: 'done' }, '.line.label');
-    f.wrap.prepend(well('#888888', `Color for ${colorName(c)}`, (v) => { apply({ cats: { ...current().cats, [c]: v } }); reset.hidden = false; }));
-    f.input.addEventListener('change', () => S.set(`c_${c}`, { name: f.input.value.trim() }));
-    f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.input.blur(); });
-    return f.wrap;
-  }));
   draw();
   sheet('Colors', [themes, h('h3.gap', null, 'Make your own'), own,
     h('div.group', null, h('label.line', null, h('span', null, 'Go dark when my phone does'), auto)),
-    h('h3', null, 'Event colors'), kinds, reset,
-    h('p.hint', null, 'Colors change only this phone. Event names change for both of you.')]);
+    h('p.hint', null, 'These change only this phone.'), reset,
+    h('div.group', null, line('', 'Calendar categories', '', () => Cats.manage(looks)))]);
 }
 
 /* ---------- Linking ---------- */

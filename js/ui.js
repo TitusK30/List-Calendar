@@ -42,6 +42,7 @@ const PATHS = {
   again: 'M5 11.5A6 6 0 0 1 11 6h7.5M16 3l3 3-3 3M19 12.5A6 6 0 0 1 13 18H5.5M8 21l-3-3 3-3',
   flag: 'M6 21V4M6 4.5h11.5l-2.5 4 2.5 4H6',
   note: 'M5 6h14M5 11h14M5 16h8',
+  todo: 'M4 7l1.8 1.8L9 5.5M4 16.5l1.8 1.8L9 15M13 7.5h7M13 17h7',
   star: 'M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.8l5.6-.7z',
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
@@ -225,7 +226,7 @@ export function popup(label, content, closed) {
   el.offsetHeight;
   el.classList.add('in');
   document.body.classList.add('popped');
-  $('#app').inert = true;
+  $('#app').inert = $('#sheet').inert = true;
   hideToast();
   el.tabIndex = -1;
   el.focus({ preventScroll: true });
@@ -237,6 +238,7 @@ export function closePopup() {
   const el = $('#pop');
   el.classList.remove('in');
   document.body.classList.remove('popped');
+  $('#sheet').inert = false;
   if (!sheetOpen()) $('#app').inert = false;
   popup.timer = setTimeout(() => { el.hidden = true; el.replaceChildren(); }, 350);
   closed?.();

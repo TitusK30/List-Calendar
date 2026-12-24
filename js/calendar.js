@@ -43,10 +43,21 @@ const LONG = { weekday: 'long', month: 'long', day: 'numeric' };
 
 export function title() {
   const dim = (t) => h('span', null, t);
-  if (isMonth()) return [D.fmt(day, { month: 'long' }), dim(String(D.year(day)))];
+  if (isMonth()) return D.year(day) === D.year(D.today()) ? [D.fmt(day, { month: 'long' })] : [D.fmt(day, { month: 'short' }), dim(String(D.year(day)))];
   if (look.mode === 'day') return [D.fmt(day, { weekday: 'short' }), dim(D.fmt(day, { month: 'short', day: 'numeric' }))];
   const a = weekOf(day), b = D.add(a, 6), same = D.month(a) === D.month(b);
   return [D.fmt(a, { month: 'short' }), dim(`${D.dom(a)} – ${same ? '' : D.fmt(b, { month: 'short' }) + ' '}${D.dom(b)}`)];
+}
+
+// Today's weather, always beside the title. The day view shows its own day's instead.
+export function nowLine(el) {
+  const w = Weather.badge(D.today());
+  el.hidden = !w || look.mode === 'day';
+  if (el.hidden) return;
+  el.classList.toggle('ask', !Weather.isOn());
+  el.setAttribute('aria-label', w.say);
+  el.replaceChildren(...w.show);
+  el.onclick = () => (Weather.isOn() ? daySheet(D.today()) : Weather.page());
 }
 
 /* ---------- Month with dots ---------- */
@@ -578,7 +589,7 @@ export function refreshDay() {
 
 export function setup(given) {
   hooks = given;
-  Weather.setup(() => { if (!$('#app').hidden) render(true); });
+  Weather.setup(() => { if (!$('#app').hidden) { render(true); hooks.header(); } });
   $('.dow').append(...Array.from({ length: 7 }, (_, i) => h('span', null, D.fmt(D.add('2023-01-01', i + D.firstWeekday), { weekday: 'short' }))));
   modes = seg([['day', 'Day'], ['week', 'Week'], ['month', 'Month']], 'month', (k) => {
     // From this month, week and day open on today.

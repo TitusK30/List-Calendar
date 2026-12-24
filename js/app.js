@@ -24,12 +24,24 @@ function header() {
   else t.replaceChildren({ tasks: 'To do', meals: 'Dinners', list: 'Lists' }[tab]);
   t.setAttribute('aria-label', tab === 'cal' ? `${t.textContent}. Change view` : 'Back to top');
 
+  $('#now').replaceWith(h('button', { id: 'now', hidden: true }));
+  if (tab === 'cal') Cal.nowLine($('#now'));
+
   const mine = S.me().name, other = S.partner()?.name;
   $('#people').replaceChildren(
     h('span.face', null, initial(mine)),
     other ? h('span.face', null, initial(other)) : h('span.face.ghost', null, icon('plus')),
   );
+  fitTitle();
 }
+// Long dates get smaller letters rather than running into what is beside them.
+function fitTitle() {
+  const t = $('#title');
+  t.style.fontSize = '';
+  const room = t.parentNode.clientWidth, need = t.scrollWidth;
+  if (room && need > room) t.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(t).fontSize) * room / need * 2) / 2}px`;
+}
+addEventListener('resize', fitTitle);
 
 // One quiet line under the title when the other person has been busy.
 function news() {
@@ -76,7 +88,7 @@ function editEvent(ev, start, saved, back) {
 
   const title = field({ placeholder: fresh ? 'Dinner with Mom Friday at 6' : 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
   const note = field({ placeholder: 'Add a note', 'aria-label': 'Note', value: v.n, maxLength: 500, enterkeyhint: 'done' });
-  const save = h('button.main.stick', { type: 'submit' }, fresh ? 'Add to calendar' : 'Save');
+  const save = h('button.main', { type: 'submit', form: 'planform' }, fresh ? 'Add to calendar' : 'Save');
   const ready = () => { save.disabled = !title.input.value.trim(); };
   title.input.addEventListener('input', ready);
   ready();
@@ -215,21 +227,28 @@ function editEvent(ev, start, saved, back) {
   // What most plans don't need stays folded away until it is used.
   const extra = h('div.stack', { hidden: !(v.r || v.cd || v.n || v.ph) },
     repeat, h('div.group', null, h('label.line', null, icon('flag'), h('span', null, 'Count down to it'), cd)), note.wrap, shots);
-  const more = h('button.plain.soft.unfold', { hidden: !extra.hidden, onclick: () => {
-    extra.hidden = false;
-    more.hidden = true;
+  const more = h('button.plain.soft.unfold', { 'aria-expanded': String(!extra.hidden), onclick: () => {
+    const open = extra.hidden;
+    buzz(5);
+    more.setAttribute('aria-expanded', String(open));
+    extra.hidden = !open;
+    if (!open) return;
     animate(extra, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], 340);
+    const body = more.closest('.body');
+    body.scrollBy({ top: more.getBoundingClientRect().top - body.getBoundingClientRect().top - 8, behavior: 'smooth' });
   } }, 'Repeat, note, photo', icon('down'));
 
-  sheet(fresh ? 'New plan' : 'Edit plan', h('form.stack', { onsubmit: submit, noValidate: true },
+  sheet(fresh ? 'New plan' : 'Edit plan', h('form.stack', { id: 'planform', onsubmit: submit, noValidate: true },
     title.wrap, heard, swatches,
     h('div.group', null,
       h('label.line', null, h('span', null, 'All day'), all),
       h('div.line.whenline', null, h('span', null, 'Starts'), pills[0], pills[1]),
       ends, addEnd, lasts),
-    more, extra, save,
-    !fresh && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
-  { focus: fresh && !v.t ? title.input : null, back });
+    more, extra),
+  {
+    focus: fresh && !v.t ? title.input : null, back,
+    foot: [!fresh && h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete'), save],
+  });
 }
 
 /* ---------- Welcome ---------- */

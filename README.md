@@ -1,6 +1,6 @@
 # Ours
 
-A shared calendar and buy list for two. It opens from a link, lives on the iPhone Home Screen, and links two phones with a six character join code. There are no accounts.
+A shared calendar, dinner plan and lists for two. It opens from a link, lives on the iPhone Home Screen, and links two phones with a six character join code. There are no accounts.
 
 ## Put it on a phone
 
@@ -16,6 +16,15 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 - Everything is saved on the phone first, so it works offline. Changes sync when the app opens, and every few seconds while it is open.
 - `worker/` is the sync service: a Cloudflare Worker with a D1 database bound as `DB`, set up from `schema.sql`. Its address goes in `js/config.js`.
 - Each field of each item keeps the time it was changed, and the newest change wins.
+
+## Where things live
+
+- **Calendar:** plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
+- **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
+- **Lists:** the buy list with its usuals and aisles (`js/aisles.js` holds the word list), plus any extra lists (`js/lists.js`).
+- **The faces in the corner:** love notes, date night jar, memories, colors, linking (`js/us.js`).
+
+Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `d` dinner, `u` what we know about an item by name, `l` love note, `j` date idea, `c` color name, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.
 
 ## Releasing
 

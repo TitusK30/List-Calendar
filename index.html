@@ -16,6 +16,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/192.png">
 <link rel="apple-touch-icon" href="icons/180.png">
+<script>
+  // Colors are set before the first paint, so the page never flashes.
+  try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); document.documentElement.dataset.look = v.look || 'evergreen'; document.documentElement.dataset.mode = v.mode || ''; } catch {}
+</script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -24,24 +28,41 @@
     <h1><button id="title" type="button" aria-label="Go to today"></button></h1>
     <button id="people" type="button" aria-label="The two of you"></button>
   </header>
+  <div id="news"><div>
+    <button id="newsopen" type="button"><i></i><span id="newstext"></span></button>
+    <button id="newsclear" class="round small" type="button" aria-label="Dismiss"></button>
+  </div></div>
   <main id="pages">
     <section class="page" id="cal" aria-label="Calendar">
       <div class="dow" aria-hidden="true"></div>
       <div id="pager"><div id="track"></div></div>
       <div class="scroll" id="agenda">
         <div class="gothead"><h2 id="dayname"></h2><button id="today" class="pill" type="button">Today</button></div>
+        <button id="daymeal" type="button"></button>
         <div class="rows" id="dayrows"></div>
         <p class="empty" id="dayempty"></p>
+        <h2 id="countname">Counting down</h2>
+        <div class="rows" id="countrows"></div>
         <h2 id="soonname">Coming up</h2>
         <div class="rows" id="soonrows"></div>
       </div>
     </section>
-    <section class="page" id="list" aria-label="Buy list">
+    <section class="page" id="meals" aria-label="Dinners">
+      <div class="scroll" id="mealscroll">
+        <button id="sendall" class="main" type="button">Add all ingredients to the buy list</button>
+        <h2>This week</h2>
+        <div class="rows" id="week1"></div>
+        <h2>Next week</h2>
+        <div class="rows" id="week2"></div>
+      </div>
+    </section>
+    <section class="page" id="list" aria-label="Lists">
       <form id="add" class="field" autocomplete="off">
         <input id="additem" type="text" placeholder="Add something to buy" aria-label="Add something to buy" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
         <button class="x" type="button" aria-label="Clear text"></button>
         <button class="go" type="submit" aria-label="Add"></button>
       </form>
+      <div id="usuals" class="strip" aria-label="The usuals"></div>
       <div class="scroll" id="listscroll">
         <div class="rows" id="todo"></div>
         <div class="empty big" id="listempty"></div>
@@ -54,6 +75,7 @@
     <div class="tabs" role="tablist">
       <i id="thumb"></i>
       <button role="tab" type="button" data-tab="cal"></button>
+      <button role="tab" type="button" data-tab="meals"></button>
       <button role="tab" type="button" data-tab="list"></button>
     </div>
     <button id="plus" type="button" aria-label="Add"></button>
@@ -62,6 +84,8 @@
 <div id="welcome" hidden></div>
 <div id="shade"></div>
 <div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="pop" role="dialog" aria-modal="true" hidden></div>
+<div id="viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,21 +1,25 @@
 import * as D from './dates.js';
 import * as S from './store.js';
-import { $, h, icon, field, clearable, toast, sheet, closeSheet, sheetOpen, drag, swipeRow, closeRow, rows, reorder, reordering, animate, buzz, setup } from './ui.js';
-
-const COLORS = [['green', 'Us'], ['sky', 'Work'], ['amber', 'Home'], ['coral', 'Health'], ['violet', 'Fun'], ['slate', 'Other']];
-const colorVar = (c) => `var(--${COLORS.some(([k]) => k === c) ? c : 'slate'})`;
-const colorName = (c) => S.get(`c_${c}`)?.name || COLORS.find(([k]) => k === c)[1];
+import * as P from './photos.js';
+import * as Lists from './lists.js';
+import * as Dinners from './dinners.js';
+import * as Us from './us.js';
+import { parse } from './parse.js';
+import { apply as applyLook } from './looks.js';
+import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popupOpen, drag, swipeRow, closeRow, rows, reordering, animate, buzz, seg, setup } from './ui.js';
+import { COLORS, colorVar, colorName, initial, count, dayLabel, removeWithUndo, isLit, light } from './common.js';
 
 let tab = 'cal';
 let day = D.today(), lastToday = day;
 let view = { y: D.year(day), m: D.month(day) };
-let glow = new Set();
 
 /* ---------- Header and tabs ---------- */
 function header() {
   const t = $('#title');
   if (tab === 'cal') t.replaceChildren(D.fmt(D.make(view.y, view.m, 1), { month: 'long' }) + ' ', h('span', null, String(view.y)));
-  else t.replaceChildren('Buy list');
+  else if (tab === 'meals') t.replaceChildren('Dinners');
+  else t.replaceChildren(h('span.cut', null, Lists.title()), icon('down'));
+  t.setAttribute('aria-label', { cal: 'Go to today', meals: 'Back to top', list: `${Lists.title()}. Change list` }[tab]);
   const away = day !== D.today();
   $('#today').classList.toggle('off', !away);
   $('#today').inert = !away;
@@ -26,17 +30,35 @@ function header() {
     other ? h('span.face', null, initial(other)) : h('span.face.ghost', null, icon('plus')),
   );
 }
-const initial = (n) => ([...(n || '').trim()][0] || '♥').toUpperCase();
+
+// One quiet line under the title when the other person has been busy.
+function news() {
+  const n = Us.newsCount(), bar = $('#news'), other = S.partner();
+  const on = n > 0 && !!other;
+  if (on) $('#newstext').textContent = `${other.name} changed ${count(n, 'thing')}`;
+  bar.classList.toggle('on', on);
+  bar.inert = !on;
+}
+const TABS = ['cal', 'meals', 'list'];
+function place() {
+  const at = TABS.indexOf(tab);
+  TABS.forEach((id, i) => {
+    const el = $('#' + id);
+    el.classList.toggle('off', i !== at);
+    el.style.transform = i === at ? '' : `translateX(${i < at ? -32 : 32}%)`;
+    el.inert = i !== at;
+  });
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  $('#thumb').style.transform = `translateX(${at * 100}%)`;
+  $('#plus').setAttribute('aria-label', { cal: 'Add to calendar', meals: 'Plan the next dinner', list: 'Add to the list' }[tab]);
+}
 
 function go(next) {
   if (next === tab) return;
   tab = next;
   closeRow();
   document.activeElement?.blur();
-  for (const id of ['cal', 'list']) { $('#' + id).classList.toggle('off', id !== tab); $('#' + id).inert = id !== tab; }
-  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-  $('#thumb').style.transform = tab === 'list' ? 'translateX(100%)' : '';
-  $('#plus').setAttribute('aria-label', tab === 'cal' ? 'Add to calendar' : 'Add to buy list');
+  place();
   header();
   animate($('#title'), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 360);
 }
@@ -125,17 +147,15 @@ function when(o) {
   if (ev.r) bits.push(REPEAT[ev.r]);
   return bits.join(' · ');
 }
-function dayLabel(d) {
-  const n = D.diff(D.today(), d);
-  if (n === 0) return 'Today';
-  if (n === 1) return 'Tomorrow';
-  if (n === -1) return 'Yesterday';
-  return D.fmt(d, { weekday: n > 0 && n < 7 ? 'long' : 'short', ...(n > 0 && n < 7 ? {} : { month: 'short', day: 'numeric' }) });
+function nextStart(ev, from) {
+  if (!ev.r) return ev.s > from ? ev.s : null;
+  for (let i = 1; i <= 366; i++) { const d = D.add(from, i); if (D.occurrence(ev, d) === d) return d; }
+  return null;
 }
 
 function eventRow(it) {
-  const title = h('strong'), sub = h('small'), note = h('small');
-  const face = h('button.face1', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editEvent(S.get(it.o.ev.id)); } }, h('i'), h('div', null, title, sub, note));
+  const title = h('strong'), sub = h('small'), note = h('small'), shot = h('img.thumb', { alt: '' }), left = h('span.left');
+  const face = h('button.face1', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editEvent(S.get(it.o.ev.id)); } }, h('i'), left, h('div', null, title, sub, note), shot);
   const row = h('div.row.ev', null, face);
   swipeRow(row, face, () => removeWithUndo(it.o.ev.id, it.o.ev.t));
   row.update = (next) => {
@@ -143,10 +163,16 @@ function eventRow(it) {
     const { ev } = it.o;
     row.style.setProperty('--c', colorVar(ev.c));
     title.textContent = ev.t;
-    sub.textContent = it.far ? `${dayLabel(it.o.start)} · ${when(it.o)}` : when(it.o);
+    const n = it.left;
+    left.hidden = n == null;
+    if (n != null) left.replaceChildren(h('b', null, String(n)), n === 1 ? 'day' : 'days');
+    const ph = (ev.ph || '').split(',')[0];
+    shot.hidden = !ph;
+    if (ph) P.show(shot, ph);
+    sub.textContent = n != null ? D.fmt(it.o.start, { weekday: 'long', month: 'long', day: 'numeric' }) : it.far ? `${dayLabel(it.o.start)} · ${when(it.o)}` : when(it.o);
     note.textContent = ev.n || '';
     note.hidden = !ev.n || it.far;
-    row.classList.toggle('fresh', glow.has(ev.id));
+    row.classList.toggle('fresh', isLit(ev.id));
   };
   return row;
 }
@@ -157,8 +183,25 @@ function agenda(still) {
   rows($('#dayrows'), list.map((o) => ({ key: `${o.ev.id}@${day}`, o })), eventRow, still);
   $('#dayempty').textContent = list.length ? '' : 'Nothing planned.';
   $('#dayempty').hidden = !!list.length;
+  const meal = Dinners.dinner(day), eat = $('#daymeal');
+  eat.hidden = !meal;
+  if (meal) eat.replaceChildren(icon('fork'), h('span', null, meal.t));
 
-  const soon = [], seen = new Set(list.map((o) => o.ev.id));
+  const seen = new Set(list.map((o) => o.ev.id)), ahead = [], now = D.today();
+  // Countdowns sit with today, where they get seen, and stay out of the way elsewhere.
+  if (day === now) {
+    for (const ev of evs) {
+      const start = ev.cd && !seen.has(ev.id) && nextStart(ev, now);
+      if (start) ahead.push({ key: `${ev.id}@cd`, left: D.diff(now, start), o: { ev, start, day: start, n: 0, span: 0 } });
+    }
+    ahead.sort((a, b) => a.left - b.left);
+    ahead.length = Math.min(ahead.length, 3);
+    for (const a of ahead) seen.add(a.o.ev.id);
+  }
+  rows($('#countrows'), ahead, eventRow, still);
+  $('#countname').hidden = !ahead.length;
+
+  const soon = [];
   for (let i = 1; i <= 60 && soon.length < 4; i++) {
     for (const o of D.eventsOn(evs, D.add(day, i))) {
       if (o.n || seen.has(o.ev.id) || soon.length >= 4) continue;
@@ -170,27 +213,16 @@ function agenda(still) {
   $('#soonname').hidden = !soon.length;
 }
 
-function seg(options, value, onpick, label) {
-  const thumb = h('i');
-  const el = h('div.seg', { '--n': options.length, role: 'radiogroup', 'aria-label': label }, thumb);
-  const show = (v) => {
-    thumb.style.transform = `translateX(${options.findIndex(([k]) => k === v) * 100}%)`;
-    el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-checked', options[i][0] === v));
-  };
-  el.append(...options.map(([k, text]) => h('button', { role: 'radio', onclick: () => { show(k); onpick(k); buzz(5); } }, text)));
-  show(value);
-  return el;
-}
-
-function editEvent(ev) {
+// `start` fills in a new plan, and `saved` runs once it is kept.
+function editEvent(ev, start, saved) {
   const fresh = !ev;
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
-  const v = { t: '', c: 'green', s: day, e: day, a: 1, st: soonHour, et: '', r: '', n: '', ...ev };
+  const v = { t: '', c: 'green', s: day, e: day, a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
   v.et ||= `${String(Math.min(23, +v.st.slice(0, 2) + 1)).padStart(2, '0')}:${v.st.slice(3)}`;
 
-  const title = field({ placeholder: 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
+  const title = field({ placeholder: fresh ? 'Dinner with Mom Friday at 6' : 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
   const note = field({ placeholder: 'Note', 'aria-label': 'Note', value: v.n, maxLength: 500, enterkeyhint: 'done' });
-  const save = h('button.main', { type: 'submit' }, fresh ? 'Add to calendar' : 'Save');
+  const save = h('button.main.stick', { type: 'submit' }, fresh ? 'Add to calendar' : 'Save');
   const ready = () => { save.disabled = !title.input.value.trim(); };
   title.input.addEventListener('input', ready);
   ready();
@@ -225,220 +257,85 @@ function editEvent(ev) {
   const all = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.a, onchange: times, 'aria-label': 'All day' });
   times();
 
+  const repeat = seg([['', 'Once'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']], v.r || '', (r) => { v.r = r; }, 'Repeat');
+
+  /* Just say it: days and times in the title fill in the fields below. */
+  let said = null, ignore = '';
+  const base = { s: v.s, st: v.st, et: v.et };
+  const heard = h('div.heard', { hidden: true });
+  const fill = (p) => {
+    v.s = sd.value = p.s; ed.value = p.e;
+    all.checked = !!p.a;
+    if (!p.a) { v.st = st.value = p.st; et.value = p.et; }
+    v.r = p.r; repeat.pick(p.r);
+    times();
+  };
+  const listen = () => {
+    const text = title.input.value, p = fresh && text !== ignore ? parse(text, D.today(), base.s) : null;
+    const was = said;
+    said = p?.title ? p : null;
+    if (said) {
+      if (JSON.stringify({ ...was, title: 0 }) !== JSON.stringify({ ...said, title: 0 })) fill(said);
+      const bits = [dayLabel(said.s) + (said.e !== said.s ? ` to ${dayLabel(said.e)}` : ''), !said.a && D.time(said.st), REPEAT[said.r]].filter(Boolean);
+      heard.replaceChildren(h('span', null, h('b', null, said.title), bits.join(' · ')),
+        h('button.round.small', { 'aria-label': 'Keep the words as typed', onclick: () => { ignore = title.input.value; listen(); } }, icon('x')));
+    } else if (was) fill({ s: base.s, e: base.s, a: 1, r: '' });
+    heard.hidden = !said;
+  };
+  title.input.addEventListener('input', listen);
+
+  /* Photos */
+  let ids = (v.ph || '').split(',').filter(Boolean), busy = 0;
+  const shots = h('div.shotrow');
+  const pickPhoto = h('input', { type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'Add a photo', onchange: async () => {
+    const files = [...pickPhoto.files].slice(0, 4 - ids.length);
+    pickPhoto.value = '';
+    for (const f of files) {
+      busy++; drawShots();
+      try { ids.push(await P.add(f)); } catch { toast('That photo couldn’t be added'); }
+      busy--; drawShots();
+    }
+  } });
+  const adder = h('label.addshot', null, icon('photo'), h('span', null, 'Photo'), pickPhoto);
+  const drawShots = () => {
+    adder.hidden = ids.length + busy >= 4;
+    shots.replaceChildren(...ids.map((id) => h('div.shot', null,
+      h('button', { 'aria-label': 'View photo', onclick: () => Us.viewer(id) }, P.show(h('img', { alt: '' }), id)),
+      h('button.round.small', { 'aria-label': 'Remove photo', onclick: () => { ids = ids.filter((x) => x !== id); drawShots(); } }, icon('x')))),
+    ...Array.from({ length: busy }, () => h('div.shot.wait')), adder);
+    save.disabled = busy > 0 || !title.input.value.trim();
+  };
+  drawShots();
+  const cd = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.cd, 'aria-label': 'Count down' });
+
   const submit = (e) => {
     e.preventDefault();
-    const t = title.input.value.trim();
-    if (!t) return;
+    const t = (said?.title || title.input.value).trim();
+    if (!t || busy) return;
     const s = sd.value || v.s, end = ed.value && ed.value > s ? ed.value : s;
     let stop = et.value || st.value;
     if (end === s && stop < st.value) stop = st.value;
     const id = ev?.id || S.newId('e');
     closeSheet();
+    if (saved) go('cal');
     if (tab === 'cal' && s !== day && !D.occurrence({ ...v, s, e: end }, day)) pick(s);
-    S.set(id, { t, c: v.c, s, e: end, a: all.checked ? 1 : 0, st: st.value, et: stop, r: v.r, n: note.input.value.trim() });
+    S.set(id, { t, c: v.c, s, e: end, a: all.checked ? 1 : 0, st: st.value, et: stop, r: v.r, n: note.input.value.trim(), cd: cd.checked ? 1 : 0, ph: ids.join(',') });
+    if (ids.length) P.flush().then((e) => { if (e === 'full') toast('The shared photo space is full'); });
+    saved?.();
     buzz();
   };
 
-  sheet(fresh ? 'New plan' : 'Edit plan', h('form', { onsubmit: submit, noValidate: true, style: 'display:grid;gap:14px' },
-    title.wrap, swatches,
+  sheet(fresh ? 'New plan' : 'Edit plan', h('form.stack', { onsubmit: submit, noValidate: true },
+    title.wrap, heard, swatches,
     h('div.group', null,
       h('label.line', null, h('span', null, 'All day'), all),
       h('div.line', null, h('span', null, 'Starts'), sd, st),
-      h('div.line', null, h('span', null, 'Ends'), ed, et)),
-    seg([['', 'Once'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']], v.r || '', (r) => { v.r = r; }, 'Repeat'),
-    note.wrap, save,
+      h('div.line', null, h('span', null, 'Ends'), ed, et),
+      h('label.line', null, h('span', null, 'Count down'), cd)),
+    repeat,
+    note.wrap, shots, save,
     !fresh && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
   { focus: fresh ? title.input : null });
-}
-
-function removeWithUndo(id, name) {
-  S.remove(id);
-  toast(`Deleted ${name}`, 'Undo', () => S.restore(id));
-}
-
-/* ---------- Buy list ---------- */
-const items = () => S.all('i').filter((i) => i.t);
-const todo = () => items().filter((i) => !i.got).sort((a, b) => a.ord - b.ord || a.id.localeCompare(b.id));
-const done = () => items().filter((i) => i.got).sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
-
-function itemRow(it) {
-  const text = h('span'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
-  const name = h('button.name', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editItem(S.get(it.key)); } }, text);
-  const grip = h('div.grip', { 'aria-hidden': 'true' }, icon('grip'));
-  const face = h('div.face1', null, tick, name, grip);
-  const row = h('div.row.it', null, face);
-  let wait;
-  function toggle() {
-    if (row.classList.contains('open')) return closeRow();
-    if (wait) return;
-    const got = !it.got;
-    buzz();
-    // Let the tick land before the row moves away.
-    row.classList.toggle('got', got);
-    wait = setTimeout(() => {
-      wait = 0;
-      const top = todo()[0];
-      S.set(it.key, got ? { got: 1, at: Date.now() } : { got: 0, ord: top ? top.ord - 1 : 0 });
-    }, 380);
-  }
-  swipeRow(row, face, () => removeWithUndo(it.key, it.t));
-  reorder(row, grip, $('#listscroll'), (before, after, moved) => {
-    if (moved) {
-      const a = S.get(before)?.ord, b = S.get(after)?.ord;
-      S.set(it.key, { ord: a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2 });
-    } else render();
-  });
-  row.update = (next) => {
-    it = next;
-    text.textContent = it.t;
-    if (!wait) row.classList.toggle('got', !!it.got);
-    tick.setAttribute('aria-checked', !!it.got);
-    tick.setAttribute('aria-label', it.t);
-    row.classList.toggle('fresh', glow.has(it.key));
-  };
-  return row;
-}
-
-function list() {
-  const a = todo(), b = done();
-  const hidden = tab !== 'list';
-  rows($('#todo'), a.map((i) => ({ ...i, key: i.id })), itemRow, hidden);
-  rows($('#done'), b.map((i) => ({ ...i, key: i.id })), itemRow, hidden);
-  $('#gothead').hidden = !b.length;
-  const none = $('#listempty');
-  none.hidden = a.length > 0;
-  none.replaceChildren(icon(b.length ? 'check' : 'bag'), h('strong', null, b.length ? 'All done' : 'Nothing to buy'));
-}
-
-function addItem(text) {
-  const t = text.trim();
-  if (!t) return;
-  const top = todo()[0], ord = top ? top.ord - 1 : 0;
-  const same = items().find((i) => i.t.toLowerCase() === t.toLowerCase());
-  if (same && !same.got) toast(`${same.t} is already on the list`);
-  else if (same) S.set(same.id, { got: 0, ord });
-  else S.set(S.newId('i'), { t, ord, got: 0 });
-  buzz(5);
-  $('#listscroll').scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function editItem(it) {
-  const f = field({ value: it.t, 'aria-label': 'Item', maxLength: 200, enterkeyhint: 'done' });
-  sheet('Edit item', h('form', { style: 'display:grid;gap:14px', onsubmit: (e) => {
-    e.preventDefault();
-    const t = f.input.value.trim();
-    closeSheet();
-    if (t) S.set(it.id, { t });
-  } }, f.wrap, h('button.main', { type: 'submit' }, 'Save'),
-  h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete')), { focus: f.input });
-}
-
-/* ---------- The two of you ---------- */
-const PROBLEM = {
-  off: 'Linking isn’t switched on yet. It’s coming very soon.',
-  code: 'That code didn’t work. Check it, or ask for a new one.',
-  slow: 'Too many tries. Wait ten minutes, then try again.',
-};
-const problem = (e) => PROBLEM[e.code] || 'Can’t connect right now. Check your internet and try again.';
-
-function statusText() {
-  const { state, at } = S.status, n = S.pending();
-  if (state === 'off') return 'Saved on this phone';
-  if (state === 'gone') return 'This phone was unlinked. Enter a new join code.';
-  if (state === 'offline') return n ? 'Offline. Your changes will send later.' : 'Offline';
-  return at && !n ? 'Up to date' : 'Updating…';
-}
-
-function people() {
-  const me = S.me(), other = S.partner();
-  const line = (text, val, fn) => h('button.line', { onclick: fn }, h('span', null, text), val && h('span.val', null, val), icon('next'));
-  sheet(other ? `${me.name} & ${other.name}` : 'The two of you', [
-    h('div.pair', { 'aria-hidden': 'true' }, h('span.face', null, initial(me.name)), other ? h('span.face', null, initial(other.name)) : h('span.face.ghost', null, '?')),
-    h('p.center', null, statusText()),
-    !other && h('button.main', { onclick: invite }, 'Get a join code'),
-    h('div.group', null,
-      other && line('Join code', '', invite),
-      line('Enter a code', '', () => enterCode()),
-      line('Color names', '', colorNames),
-      line('Your name', me.name, rename)),
-    leaveButton(),
-  ]);
-}
-
-function leaveButton() {
-  let sure = false;
-  return h('button.plain.warn', { onclick: (e) => {
-    if (!sure) { sure = true; e.currentTarget.textContent = 'Tap again to erase this phone’s copy'; return; }
-    S.leave();
-    location.reload();
-  } }, 'Unlink this phone');
-}
-
-function invite() {
-  const box = h('button.code', { 'aria-live': 'polite' }, '······', h('small', null, 'Getting your code'));
-  const share = h('button.main', { disabled: true }, 'Send it');
-  const err = h('p.error.center');
-  sheet('Join code', [h('p', null, 'Your partner opens the app on their phone, taps “I have a code” and types this in.'), box, share, err]);
-  S.inviteCode().then(({ code, expires }) => {
-    const pretty = `${code.slice(0, 3)} ${code.slice(3)}`;
-    const until = new Date(expires);
-    const clock = until.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    box.replaceChildren(pretty, h('small', null, `Works until ${until.toDateString() === new Date().toDateString() ? 'today' : 'tomorrow'}, ${clock}`));
-    animate(box, [{ transform: 'scale(.95)' }, { transform: 'none' }]);
-    const copy = () => navigator.clipboard?.writeText(code).then(() => toast('Code copied'), () => {});
-    box.onclick = copy;
-    share.disabled = false;
-    const url = location.origin + location.pathname;
-    const text = `Our shared calendar and buy list:\n${url}\n\n1. Open it in Safari, tap Share, then Add to Home Screen.\n2. Open the new app and enter this code: ${code}`;
-    share.onclick = () => (navigator.share ? navigator.share({ text }).catch(() => {}) : copy());
-  }, (e) => { box.hidden = share.hidden = true; err.textContent = problem(e); });
-}
-
-function codeForm(onjoined) {
-  const f = field({ placeholder: 'ABC 234', 'aria-label': 'Join code', maxLength: 9, autocapitalize: 'characters', spellcheck: false, enterkeyhint: 'go' }, '.codein');
-  const btn = h('button.main', { type: 'submit', disabled: true }, 'Link us');
-  const err = h('p.error.center', { role: 'alert' });
-  const clean = () => f.input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  f.input.addEventListener('input', () => { btn.disabled = clean().length !== 6; err.textContent = ''; });
-  const form = h('form', { style: 'display:grid;gap:14px', onsubmit: async (e) => {
-    e.preventDefault();
-    if (btn.disabled) return;
-    btn.disabled = true;
-    btn.textContent = 'Linking…';
-    try { await S.join(clean()); await onjoined(); }
-    catch (x) {
-      err.textContent = problem(x);
-      animate(f.wrap, [0, -9, 8, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 380);
-    }
-    btn.disabled = false;
-    btn.textContent = 'Link us';
-  } }, f.wrap, btn, err);
-  return { form, input: f.input };
-}
-const linked = () => { const o = S.partner(); toast(o ? `You’re linked with ${o.name}` : 'You’re linked'); };
-
-function enterCode() {
-  const { form, input } = codeForm(() => { closeSheet(); linked(); });
-  sheet('Enter a code', [h('p', null, 'What’s already on this phone comes with you.'), form], { focus: input });
-}
-
-function colorNames() {
-  sheet('Color names', [h('div.group', null, COLORS.map(([c]) => {
-    const f = field({ value: colorName(c), 'aria-label': `${c} name`, maxLength: 20, enterkeyhint: 'done' }, '.line.label');
-    f.wrap.prepend(h('i', { '--c': colorVar(c) }));
-    f.input.addEventListener('change', () => S.set(`c_${c}`, { name: f.input.value.trim() }));
-    f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.input.blur(); });
-    return f.wrap;
-  })), h('button.main', { onclick: closeSheet }, 'Done')]);
-}
-
-function rename() {
-  const f = field({ value: S.me().name, 'aria-label': 'Your name', maxLength: 30, enterkeyhint: 'done' });
-  sheet('Your name', h('form', { style: 'display:grid;gap:14px', onsubmit: (e) => {
-    e.preventDefault();
-    if (f.input.value.trim()) S.setName(f.input.value);
-    closeSheet();
-  } }, f.wrap, h('button.main', { type: 'submit' }, 'Save')), { focus: f.input });
 }
 
 /* ---------- Welcome ---------- */
@@ -453,7 +350,7 @@ function welcome() {
     const f = field({ placeholder: 'Your name', 'aria-label': 'Your name', maxLength: 30, enterkeyhint: 'next', autocapitalize: 'words' });
     const btn = h('button.main', { type: 'submit', disabled: true }, 'Continue');
     f.input.addEventListener('input', () => { btn.disabled = !f.input.value.trim(); });
-    show(art(), h('h1', null, 'One calendar and buy list, for two'), h('form', { style: 'display:grid;gap:14px', onsubmit: (e) => {
+    show(art(), h('h1', null, 'One calendar and buy list, for two'), h('form.stack', { onsubmit: (e) => {
       e.preventDefault();
       if (!f.input.value.trim()) return;
       const n = f.input.value.trim();
@@ -462,10 +359,10 @@ function welcome() {
     } }, f.wrap, btn));
   };
   const link = (n) => show(art(), h('h1', null, `Hi ${n}`), h('p', null, 'Whoever goes first starts it. The other one joins with a code.'),
-    h('button.main', { onclick: () => { S.setName(n); enter(); invite(); } }, 'Start ours'),
+    h('button.main', { onclick: () => { S.setName(n); enter(); Us.invite(); } }, 'Start ours'),
     h('button.plain.soft', { onclick: () => code(n) }, 'I have a code'));
   const code = (n) => {
-    const { form, input } = codeForm(async () => { S.setName(n); await S.sync(); enter(); linked(); });
+    const { form, input } = Us.codeForm(async () => { S.setName(n); await S.sync(); enter(); Us.linked(); });
     show(h('h1', null, 'Enter your code'), form, h('button.plain', { onclick: () => link(n) }, 'Back'));
     input.focus({ preventScroll: true });
   };
@@ -486,8 +383,10 @@ function render() {
   if (reordering) return;
   if (!sliding) months();
   agenda();
-  list();
+  Dinners.render();
+  Lists.render();
   header();
+  news();
 }
 
 function open() {
@@ -497,40 +396,38 @@ function open() {
 }
 
 setup();
+applyLook();
 $('.dow').append(...Array.from({ length: 7 }, (_, i) => h('span', null, D.fmt(D.add('2023-01-01', i + D.firstWeekday), { weekday: 'short' }))));
 $('[data-tab=cal]').append(icon('cal'), 'Calendar');
-$('[data-tab=list]').append(icon('bag'), 'Buy list');
+$('[data-tab=meals]').append(icon('fork'), 'Dinners');
+$('[data-tab=list]').append(icon('bag'), 'Lists');
 $('#plus').append(icon('plus'));
+$('#newsclear').append(icon('x'));
 $('#add .x').append(icon('x'));
 $('#add .go').append(icon('plus'));
-$('#list').classList.add('off');
-$('#list').inert = true;
-$('[data-tab=cal]').setAttribute('aria-selected', 'true');
-$('[data-tab=list]').setAttribute('aria-selected', 'false');
+place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
-$('#plus').setAttribute('aria-label', 'Add to calendar');
-$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : $('#additem').focus({ preventScroll: true })));
-$('#people').addEventListener('click', people);
+$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $('#additem').focus({ preventScroll: true })));
+$('#people').addEventListener('click', Us.people);
 $('#today').addEventListener('click', () => pick(D.today()));
-$('#title').addEventListener('click', () => (tab === 'cal' ? pick(D.today()) : $('#listscroll').scrollTo({ top: 0, behavior: 'smooth' })));
+$('#title').addEventListener('click', () => (tab === 'cal' ? pick(D.today()) : tab === 'list' ? Lists.picker() : $('#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
 $('#track').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (b) { buzz(5); pick(b.dataset.d); } });
 
-const showX = clearable($('#add'), $('#additem'));
-$('#add .go').addEventListener('pointerdown', (e) => e.preventDefault());
-$('#add').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const box = $('#additem');
-  if (!box.value.trim()) return box.blur();
-  addItem(box.value);
-  box.value = '';
-  showX();
-});
-$('#listscroll').addEventListener('pointerdown', () => $('#additem').blur());
-$('#clear').addEventListener('click', () => {
-  const ids = done().map((i) => i.id);
-  ids.forEach(S.remove);
-  toast(`Cleared ${ids.length} ${ids.length === 1 ? 'item' : 'items'}`, 'Undo', () => ids.forEach(S.restore));
-});
+$('#daymeal').addEventListener('click', () => Dinners.edit(day));
+$('#newsopen').addEventListener('click', Us.whatsNew);
+$('#newsclear').addEventListener('click', S.clearNews);
+
+// Opens the page a change lives on.
+function show(id) {
+  const r = S.get(id);
+  if (id[0] === 'e') { go('cal'); if (r.s && !r.del) pick(r.r ? D.today() : r.s); }
+  else if (id[0] === 'd') go('meals');
+  else if (id[0] === 'j') Us.dateJar();
+  else { Lists.openFor(id); go('list'); }
+}
+Lists.setup({ visible: () => tab === 'list', render });
+Dinners.setup({ visible: () => tab === 'meals' });
+Us.setup({ plan: (start, saved) => editEvent(null, start, saved), show });
 
 let pulled = 0;
 drag($('#pager'), {
@@ -545,18 +442,16 @@ drag($('#pager'), {
 addEventListener('resize', () => { if (S.me().ready) fitPager(view); });
 
 let hadPartner = !!S.partner();
-S.onChange(({ touched, first, error }) => {
+S.onChange(({ touched, error }) => {
   if (error === 'full') toast('This phone is out of space');
   if (!S.me().ready || $('#app').hidden) return;
   if (touched === undefined) return render();
-  if (!touched.size) return header();
+  P.flush();
+  if (touched.size) light(hadPartner ? touched : [], render);
+  else { header(); news(); }
   const other = S.partner();
-  const news = [...touched].filter((id) => /^[ie]_/.test(id));
-  if (hadPartner) glow = new Set(news);
-  render();
-  glow = new Set();
-  if (other && !hadPartner) { if (!sheetOpen() || $('.code')) { closeSheet(); linked(); } }
-  else if (first && news.length && other && !sheetOpen()) toast(`${other.name} made ${news.length} ${news.length === 1 ? 'change' : 'changes'}`);
+  if (other && !hadPartner && (!sheetOpen() || $('.code'))) { closeSheet(); Us.linked(); }
+  else Us.greet();
   hadPartner = !!other;
 });
 
@@ -575,7 +470,7 @@ if ('serviceWorker' in navigator && !/^(localhost|127\.)/.test(location.hostname
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
     document.addEventListener('visibilitychange', () => {
       // A new version waits until the app is out of sight, so nothing jumps mid-tap.
-      if (document.hidden) { if (stale && !sheetOpen()) location.reload(); } else r.update().catch(() => {});
+      if (document.hidden) { if (stale && !sheetOpen() && !popupOpen()) location.reload(); } else r.update().catch(() => {});
     });
   }).catch(() => {});
 }

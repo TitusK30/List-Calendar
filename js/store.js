@@ -7,7 +7,7 @@ const PUSH = 200;
 const rand = (n, abc = 'abcdefghijkmnpqrstuvwxyz23456789') =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => abc[b % abc.length]).join('');
 
-const blank = () => ({ dev: rand(6), name: '', ready: false, token: '', cursor: 0, clock: 0, rec: {}, out: {} });
+const blank = () => ({ dev: rand(6), name: '', ready: false, token: '', cursor: 0, clock: 0, rec: {}, out: {}, news: [] });
 
 let s = load();
 let timer = 0, running = null, failures = 0, firstSync = true;
@@ -45,6 +45,20 @@ export function all(kind) {
   return out;
 }
 
+// Every record of a kind, deleted ones included.
+export const every = (kind) => Object.keys(s.rec).filter((id) => id.startsWith(kind + '_')).map(get);
+
+// Several changes, one save and one redraw. `quiet` leaves the redraw to the caller.
+let batching = 0;
+export function batch(fn, quiet) {
+  batching++;
+  try { fn(); } finally { batching--; }
+  if (batching) return;
+  save();
+  if (!quiet) emit();
+  soon(250);
+}
+
 export function set(id, fields) {
   const r = (s.rec[id] ??= {});
   for (const k in fields) {
@@ -52,6 +66,7 @@ export function set(id, fields) {
     r[k] = [fields[k], stamp()];
     s.out[`${id}|${k}`] = 1;
   }
+  if (batching) return;
   save();
   emit();
   soon(250);
@@ -72,10 +87,13 @@ export function partner() {
   return others.find((m) => m.name.toLowerCase() !== mine) || others[0] || null;
 }
 
-async function call(path, body) {
+// For anything beyond plain records, such as photos.
+export const api = (path, body) => (s.token ? call(path, { ...body, token: s.token }) : Promise.reject(Object.assign(new Error('off'), { code: 'off' })));
+
+async function call(path, body, ms = 12000) {
   if (!API) throw Object.assign(new Error('off'), { code: 'off' });
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 12000);
+  const t = setTimeout(() => ctl.abort(), path.startsWith('/photo') ? 60000 : ms);
   try {
     // Text body keeps this a "simple" request, so there is no extra round trip.
     const res = await fetch(API + path, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
@@ -123,7 +141,7 @@ async function run() {
   if (!s.ready) return;
   try {
     await ensureSpace();
-    const touched = new Set();
+    const touched = new Set(), fresh = {}, caughtUp = s.cursor > 0;
     for (let more = true; more;) {
       const keys = Object.keys(s.out).slice(0, PUSH);
       const push = keys.map((key) => {
@@ -135,15 +153,20 @@ async function run() {
       push.forEach(([id, k, , ts], i) => { if (s.rec[id]?.[k]?.[1] === ts) delete s.out[keys[i]]; });
       for (const [id, k, v, ts] of res.changes) {
         s.clock = Math.max(s.clock, +ts.slice(0, 15));
+        const isNew = !s.rec[id]?.t && !s.rec[id]?.name;
         const r = (s.rec[id] ??= {});
         if (r[k] && r[k][1] >= ts) continue;
         r[k] = [JSON.parse(v), ts];
         delete s.out[`${id}|${k}`];
-        if (ts.slice(15) !== s.dev) touched.add(id);
+        if (ts.slice(15) !== s.dev) {
+          touched.add(id);
+          (fresh[id] ??= { isNew, keys: {} }).keys[k] = r[k][0];
+        }
       }
       s.cursor = res.seq;
       more = res.more || Object.keys(s.out).length > 0;
     }
+    if (caughtUp) for (const id in fresh) note(id, fresh[id]);
     save();
     failures = 0;
     Object.assign(status, { state: 'ok', at: Date.now() });
@@ -157,6 +180,29 @@ async function run() {
   }
 }
 
+// What the other person did since this phone last looked, one line per thing.
+const TOLD = /^[eitdgj]_/;
+function note(id, { isNew, keys }) {
+  if (!TOLD.test(id)) return;
+  const had = s.news.find((n) => n.id === id);
+  const what = keys.del === 1 ? 'removed'
+    : isNew || keys.del === 0 ? 'added'
+    : keys.got === 1 ? 'got'
+    : ['t', 'name', 's', 'e', 'st', 'et', 'a', 'r', 'c', 'n', 'ph', 'g', 'got'].some((k) => k in keys) ? 'changed' : '';
+  if (!what) return;
+  s.news = s.news.filter((n) => n.id !== id);
+  if (what === 'removed' && had?.what === 'added') return;
+  s.news.unshift({ id, what: what === 'changed' && had ? had.what : what, at: Date.now() });
+  s.news.length = Math.min(s.news.length, 60);
+}
+export const news = () => s.news;
+export function clearNews() {
+  if (!s.news.length) return;
+  s.news = [];
+  save();
+  emit();
+}
+
 function soon(ms) {
   clearTimeout(timer);
   timer = setTimeout(tick, ms);
@@ -164,7 +210,8 @@ function soon(ms) {
 async function tick() {
   if (document.hidden) return;
   await sync();
-  soon(Math.min(4000 * 2 ** failures, 60000));
+  // A change made while that sync was under way goes out right after it.
+  soon(pending() && !failures ? 250 : Math.min(4000 * 2 ** failures, 60000));
 }
 
 export function start() {

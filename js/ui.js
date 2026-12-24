@@ -13,7 +13,7 @@ export function h(spec, props, ...kids) {
     else if (k in el && k !== 'role') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat().filter((x) => x != null && x !== false));
+  el.append(...kids.flat(Infinity).filter((x) => x != null && x !== false));
   return el;
 }
 
@@ -25,6 +25,15 @@ const PATHS = {
   cal: 'M4 9.5h16M8 3v4M16 3v4M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5z',
   bag: 'M5.5 8h13l1 10.5a2 2 0 0 1-2 2.2h-11a2 2 0 0 1-2-2.2zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
   next: 'M9 5l7 7-7 7',
+  down: 'M6 9.5l6 6 6-6',
+  heart: 'M12 20.2S3.6 15.3 3.6 9.2A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.4 2.5c0 6.1-8.4 11-8.4 11z',
+  fork: 'M7 3.5v5a2.5 2.5 0 0 0 5 0v-5M9.5 3.5v17M17 20.5v-7h-2.2c0-5 .7-8.5 2.2-10z',
+  jar: 'M7.5 3.5h9M8.5 3.5v3L6.3 9A3 3 0 0 0 5.5 11v6.5a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3V11a3 3 0 0 0-.8-2l-2.2-2.5v-3M9 14.5h.01M12.5 16.5h.01M14.5 13h.01',
+  photo: 'M6.5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V7a2.5 2.5 0 0 1 2.5-2.5zM4.5 16l4.5-4.5 4 4 2.5-2.5 4 4M15 8.8h.01',
+  pen: 'M5 19l1-4L16 5l3 3L9 18z',
+  palette: 'M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z',
+  phones: 'M5.5 4h6v13h-6zM14 8h4.5v12h-6v-3',
+  star: 'M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.8l5.6-.7z',
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
 };
@@ -46,7 +55,8 @@ const gone = (a) => a.finished.catch(() => {});
 
 // A text box with an x that empties it in one tap.
 export function field(props, cls = '') {
-  const input = h('input', { type: 'text', autocomplete: 'off', ...props });
+  const { multi, ...rest } = props;
+  const input = multi ? h('textarea', { rows: 4, ...rest }) : h('input', { type: 'text', autocomplete: 'off', ...rest });
   const wrap = h('div.field' + cls, null, input, h('button.x', { 'aria-label': 'Clear text' }, icon('x')));
   clearable(wrap, input);
   return { wrap, input };
@@ -60,6 +70,20 @@ export function clearable(wrap, input) {
   input.addEventListener('input', show);
   show();
   return show;
+}
+
+// A row of choices with a sliding thumb.
+export function seg(options, value, onpick, label) {
+  const thumb = h('i');
+  const el = h('div.seg', { '--n': options.length, role: 'radiogroup', 'aria-label': label }, thumb);
+  const show = (v) => {
+    thumb.style.transform = `translateX(${options.findIndex(([k]) => k === v) * 100}%)`;
+    el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-checked', options[i][0] === v));
+  };
+  el.append(...options.map(([k, text]) => h('button', { role: 'radio', onclick: () => { show(k); onpick(k); buzz(5); } }, text)));
+  show(value);
+  el.pick = show;
+  return el;
 }
 
 /* Toast */
@@ -114,13 +138,14 @@ export function closeSheet() {
   const f = onClose;
   onClose = null;
   f?.();
-  if (opener?.isConnected && !opener.matches('input')) opener.focus({ preventScroll: true });
+  if (opener?.isConnected && !opener.matches('input, textarea')) opener.focus({ preventScroll: true });
 }
 
 function setupSheet() {
   const el = $('#sheet'), shade = $('#shade');
-  shade.addEventListener('click', closeSheet);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  const back = () => (popped ? closePopup() : closeSheet());
+  shade.addEventListener('click', back);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
   // Pull down on the top of the sheet to put it away.
   drag(el, {
     accept: (e) => e.target.closest('.grab') && !e.target.closest('button'),
@@ -137,6 +162,36 @@ function setupSheet() {
       else { el.style.transform = ''; shade.style.opacity = ''; }
     },
   });
+}
+
+/* A small card in the middle of the screen */
+let popped = null;
+export const popupOpen = () => !!popped;
+export function popup(label, content, closed) {
+  const el = $('#pop');
+  popped = { closed };
+  clearTimeout(popup.timer);
+  el.hidden = false;
+  el.setAttribute('aria-label', label);
+  el.replaceChildren(...[content].flat());
+  el.offsetHeight;
+  el.classList.add('in');
+  document.body.classList.add('popped');
+  $('#app').inert = true;
+  hideToast();
+  el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+export function closePopup() {
+  if (!popped) return;
+  const { closed } = popped;
+  popped = null;
+  const el = $('#pop');
+  el.classList.remove('in');
+  document.body.classList.remove('popped');
+  if (!sheetOpen()) $('#app').inert = false;
+  popup.timer = setTimeout(() => { el.hidden = true; el.replaceChildren(); }, 350);
+  closed?.();
 }
 
 /* Dragging */
@@ -196,7 +251,7 @@ function slide(face, x, ms = 420) {
   return gone(a);
 }
 
-export function swipeRow(row, face, onDelete) {
+export function swipeRow(row, face, onDelete, can = () => true) {
   let base = 0;
   const run = async () => {
     openRow = null;
@@ -204,9 +259,12 @@ export function swipeRow(row, face, onDelete) {
     buzz(12);
     await slide(face, -row.offsetWidth - 20, 240);
     onDelete();
+    // A row that stays, such as an emptied dinner, slides back into view.
+    if (row.isConnected && !row.dataset.leaving) slide(face, 0).then(() => row.classList.remove('open', 'far'));
   };
   row.prepend(h('button.del', { 'aria-label': 'Delete', tabIndex: -1, onclick: run }, h('span', null, 'Delete')));
   drag(row, {
+    accept: (e) => can() && !e.target.closest('.still'),
     start: () => {
       if (openRow && openRow.row !== row) closeRow();
       base = xOf(face);

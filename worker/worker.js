@@ -6,6 +6,8 @@ const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters, no I, O, 0 or 1
 const DAY = 864e5;
 const PAGE = 2000;
 const MAX_BODY = 256 * 1024;
+const MAX_PHOTO = 1.3 * 1024 * 1024;
+const PHOTOS = 1000; // per space, to stay well inside the free database
 
 const rand = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => ABC[b % 32]).join('');
 const hash = async (t) =>
@@ -39,6 +41,8 @@ async function spaceOf(db, token) {
 
 const validChange = (c) => Array.isArray(c) && c.length === 4 && c.every((x) => typeof x === 'string')
   && /^[a-z]_[a-z0-9]{1,24}$/.test(c[0]) && /^[a-z]{1,8}$/.test(c[1]) && c[2].length <= 4000 && /^\d{15}[a-z0-9]{1,12}$/.test(c[3]);
+
+const photoId = (id) => { if (!/^b_[a-z0-9]{12}$/.test(id)) throw new Fail('bad', 400); return id; };
 
 const routes = {
   async '/new'(db, body, req) {
@@ -100,6 +104,23 @@ const routes = {
     if (more) { const last = rows[rows.length - 1].seq; rows = rows.filter((r) => r.seq < last); }
     return { seq: rows.length ? rows[rows.length - 1].seq : since, more, changes: rows.map((r) => [r.id, r.k, r.v, r.ts]) };
   },
+
+  async '/photo/put'(db, { token, id, data }) {
+    const space = await spaceOf(db, token);
+    photoId(id);
+    if (typeof data !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(data)) throw new Fail('bad', 400);
+    const { n } = await db.prepare('SELECT count(*) AS n FROM photos WHERE space = ?').bind(space).first();
+    if (n >= PHOTOS) throw new Fail('full', 507);
+    await db.prepare('INSERT INTO photos (space, id, data, created) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(space, id, data, Date.now()).run();
+    return {};
+  },
+
+  async '/photo/get'(db, { token, id }) {
+    const space = await spaceOf(db, token);
+    const row = await db.prepare('SELECT data FROM photos WHERE space = ? AND id = ?').bind(space, photoId(id)).first();
+    if (!row) throw new Fail('nophoto', 404);
+    return row;
+  },
 };
 
 export default {
@@ -118,7 +139,7 @@ export default {
     if (req.method !== 'POST' || !route) return reply({ error: 'missing' }, 404);
     try {
       const text = await req.text();
-      if (text.length > MAX_BODY) throw new Fail('big', 413);
+      if (text.length > (path === '/photo/put' ? MAX_PHOTO : MAX_BODY)) throw new Fail('big', 413);
       let body;
       try { body = JSON.parse(text); } catch { throw new Fail('bad', 400); }
       if (!body || typeof body !== 'object') throw new Fail('bad', 400);

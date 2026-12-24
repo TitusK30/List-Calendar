@@ -5,10 +5,10 @@ import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
 import * as Dinners from './dinners.js';
-import { $, h, icon, sheet, closeSheet, drag, swipeRow, closeRow, rows, animate, buzz, seg } from './ui.js';
+import { $, h, icon, sheet, closeSheet, drag, carry, toast, swipeRow, closeRow, rows, animate, buzz, seg } from './ui.js';
 import { COLORS, colorVar, colorName, dayLabel, removeWithUndo, isLit } from './common.js';
 
-let hooks = { edit() {}, header() {} };
+let hooks = { edit() {}, header() {}, photo() {} };
 let day = D.today(), lastToday = day;
 export const selected = () => day;
 
@@ -83,32 +83,54 @@ function lanes(evs, from) {
   }
   return { segs, perDay };
 }
+// Long names on one day take a second line wherever that day has room for it.
+const pen = document.createElement('canvas').getContext('2d');
+function roomy(segs, perDay, fit, wide) {
+  pen.font = `550 11.5px ${getComputedStyle(document.body).fontFamily}`;
+  const left = perDay.map((n) => fit - n);
+  for (const s of segs) {
+    s.tall = s.from === s.to && s.o.ev.t.includes(' ') && left[s.from] > 0 && pen.measureText(s.o.ev.t).width > wide - 10;
+    if (s.tall) left[s.from]--;
+  }
+  const taken = [];
+  for (const s of segs) {
+    const clear = (l) => !taken[l]?.some((t) => t.from <= s.to && t.to >= s.from);
+    let l = 0;
+    while (!clear(l) || (s.tall && !clear(l + 1))) l++;
+    for (let k = l; k <= l + (s.tall ? 1 : 0); k++) (taken[k] ??= []).push(s);
+    s.row = l;
+  }
+  // If the second lines pushed anything out, every name goes back to one.
+  if (segs.some((s) => s.lane < fit && s.row + (s.tall ? 2 : 1) > fit)) for (const s of segs) { s.tall = false; s.row = s.lane; }
+}
 function monthPanel(at, evs) {
   const first = weekOf(monthOf(at)), weeks = Math.ceil(cells(at).length / 7), now = D.today(), m = D.month(at);
-  const high = ($('#pager').clientHeight || 520) / weeks, fit = Math.max(1, Math.floor((high - HEAD - 2) / LINE));
+  const pager = $('#pager'), high = (pager.clientHeight || 520) / weeks, fit = Math.max(1, Math.floor((high - HEAD - 2) / LINE));
   return h('div.grid', null, Array.from({ length: weeks }, (_, w) => {
     const from = D.add(first, w * 7), { segs, perDay } = lanes(evs, from);
-    const shown = segs.filter((s) => s.lane < fit);
+    roomy(segs, perDay, fit, (pager.clientWidth || 390) / 7);
+    const shown = segs.filter((s) => s.row < fit);
     return h('div.wk', null,
       perDay.map((n, i) => {
         const d = D.add(from, i), more = n - shown.filter((s) => s.from <= i && s.to >= i).length;
-        return h(`button.cell${d === now ? '.now' : ''}${D.month(d) === m ? '' : '.out'}`, { 'data-d': d, 'aria-label': dayName(d, n), style: `grid-column:${i + 1}` },
+        return h(`button.cell${d === now ? '.now' : d < now ? '.past' : ''}${D.month(d) === m ? '' : '.out'}`, { 'data-d': d, 'aria-label': dayName(d, n), style: `grid-column:${i + 1}` },
           h('b', null, String(D.dom(d))), more > 0 && h('small', null, `+${more}`));
       }),
-      shown.map((s) => h(`span.chipev${s.o.n ? '.cont' : ''}${isLit(s.o.ev.id) ? '.glow' : ''}`, { 'aria-hidden': 'true', style: `grid-column:${s.from + 1}/${s.to + 2};grid-row:${s.lane + 2}`, '--c': colorVar(s.o.ev.c) }, s.o.ev.t)));
+      shown.map((s) => h(`span.chipev${s.tall ? '.tall' : ''}${s.o.n ? '.cont' : ''}${D.add(from, s.to) < now ? '.past' : ''}${isLit(s.o.ev.id) ? '.glow' : ''}`, {
+        'aria-hidden': 'true', 'data-id': s.o.ev.id, style: `grid-column:${s.from + 1}/${s.to + 2};grid-row:${s.row + 2}/span ${s.tall ? 2 : 1}`, '--c': colorVar(s.o.ev.c) }, h('span', null, s.o.ev.t))));
   }));
 }
 
 /* ---------- Week ---------- */
-const clock = ({ ev, n, span }) => (ev.a || (n > 0 && n < span) ? '' : n === 0 ? D.time(ev.st) : `until ${D.time(ev.et)}`);
+const clock = ({ ev, n, span }) => (ev.a || (n > 0 && n < span) ? '' : n === 0 ? D.short(ev.st) : `until ${D.short(ev.et)}`);
 function weekPanel(at, evs) {
   const from = weekOf(at), now = D.today();
   return h('div.weekview.scroll', null, Array.from({ length: 7 }, (_, i) => {
     const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d);
-    return h(`div.wday${d === now ? '.now' : ''}`, null,
-      h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: () => { day = d; setMode('day'); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d)))),
+    return h(`div.wday${d === now ? '.now' : d < now ? '.past' : ''}`, { 'data-d': d },
+      h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: (e) => { day = d; setMode('day', e.currentTarget); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d)))),
       h('div.wlist', null,
-        list.map((o) => h(`button.wev${isLit(o.ev.id) ? '.glow' : ''}`, { '--c': colorVar(o.ev.c), onclick: () => hooks.edit(S.get(o.ev.id)) }, h('span', null, o.ev.t), h('small', null, clock(o)))),
+        list.map((o) => h(`button.wev${isLit(o.ev.id) ? '.glow' : ''}`, { '--c': colorVar(o.ev.c), 'data-id': o.ev.id, onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, clock(o)))),
         meal && h('button.wmeal', { onclick: () => Dinners.edit(d) }, icon('fork'), h('span', null, meal.t)),
         h('button.wadd', { 'aria-label': `Add to ${D.fmt(d, LONG)}`, onclick: () => hooks.edit(null, { s: d, e: d }) }, !list.length && !meal && icon('plus'))));
   }));
@@ -117,6 +139,16 @@ function weekPanel(at, evs) {
 /* ---------- Day, by the hour ---------- */
 const HOUR = 58;
 const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+// Seven days with their dots, to hop between.
+function weekStrip(at, evs, onpick) {
+  const now = D.today();
+  return h('div.strip7', null, Array.from({ length: 7 }, (_, i) => {
+    const d = D.add(weekOf(at), i), any = D.eventsOn(evs, d);
+    return h(`button.day${d === now ? '.now' : ''}${d === at ? '.on' : ''}`, { 'data-d': d, 'aria-label': dayName(d, any.length), onclick: onpick && (() => onpick(d)) },
+      onpick && h('small', null, D.fmt(d, { weekday: 'narrow' })), h('b', null, String(D.dom(d))),
+      h('span.dots', null, [...new Set(any.map((o) => o.ev.c))].slice(0, 4).map((c) => h('i', { '--c': colorVar(c) }))));
+  }));
+}
 function dayPanel(at, evs) {
   const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at);
   const whole = list.filter((o) => o.ev.a || (o.n > 0 && o.n < o.span)), timed = list.filter((o) => !whole.includes(o));
@@ -141,20 +173,15 @@ function dayPanel(at, evs) {
     const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
     hooks.edit(null, { s: at, e: at, a: 0, st: hm(m), et: hm(Math.min(1439, m + 60)) });
   } },
-  Array.from({ length: 23 }, (_, i) => h('span.hour', { style: `top:${(i + 1) * HOUR}px` }, D.time(`${String(i + 1).padStart(2, '0')}:00`).replace(':00', ''))),
+  Array.from({ length: 23 }, (_, i) => h('span.hour', { style: `top:${(i + 1) * HOUR}px` }, D.short(`${String(i + 1).padStart(2, '0')}:00`))),
   blocks.map((b) => h(`button.block${isLit(b.o.ev.id) ? '.glow' : ''}${b.b - b.a < 45 ? '.slim' : ''}`, {
     style: `top:${b.a / 60 * HOUR + 1}px;height:${(b.b - b.a) / 60 * HOUR - 2}px;left:calc(60px + (100% - 60px) * ${b.col / b.cols});width:calc((100% - 60px) / ${b.cols} - 4px)`,
-    '--c': colorVar(b.o.ev.c), onclick: () => hooks.edit(S.get(b.o.ev.id)),
+    '--c': colorVar(b.o.ev.c), 'data-id': b.o.ev.id, onclick: () => planCard(b.o),
   }, h('strong', null, b.o.ev.t), h('small', null, when(b.o)))),
   at === now && h('i.nowline', { style: `top:${nowMins() / 60 * HOUR}px` }));
-  const strip = Array.from({ length: 7 }, (_, i) => {
-    const d = D.add(weekOf(at), i), any = D.eventsOn(evs, d);
-    return h(`button.day${d === now ? '.now' : ''}${d === at ? '.on' : ''}`, { 'data-d': d, 'aria-label': dayName(d, any.length) }, h('b', null, String(D.dom(d))),
-      h('span.dots', null, [...new Set(any.map((o) => o.ev.c))].slice(0, 4).map((c) => h('i', { '--c': colorVar(c) }))));
-  });
-  const view = h('div.dayview', null, h('div.strip7', null, strip),
+  const view = h('div.dayview', null, weekStrip(at, evs),
     (whole.length > 0 || meal) && h('div.whole', null,
-      whole.map((o) => h('button.wev', { '--c': colorVar(o.ev.c), onclick: () => hooks.edit(S.get(o.ev.id)) }, h('span', null, o.ev.t), h('small', null, when(o)))),
+      whole.map((o) => h('button.wev', { '--c': colorVar(o.ev.c), onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, when(o)))),
       meal && h('button.wmeal', { onclick: () => Dinners.edit(at) }, icon('fork'), h('span', null, meal.t))),
     h('div.scroll.hours', null, board));
   view.start = blocks.length ? Math.min(blocks[0].a, at === now ? nowMins() : 1440) : at === now ? nowMins() : 8 * 60;
@@ -168,7 +195,9 @@ function showToday(smooth = true) {
   const v = view.getBoundingClientRect(), r = row.getBoundingClientRect();
   if (r.top < v.top || r.bottom > v.bottom - 110) view.scrollTo({ top: view.scrollTop + r.top - v.top - 8, behavior: smooth ? 'smooth' : 'auto' });
 }
-const aim = (view) => { const s = $('.hours', view); if (s) s.scrollTop = Math.max(0, (view.start - 50) / 60 * HOUR); };
+const aim = (view) => {
+  if (view.matches('.weekview')) { const row = $('.now', view); if (row) view.scrollTop = Math.max(0, row.offsetTop - view.offsetTop - 80); }
+  const s = $('.hours', view); if (s) s.scrollTop = Math.max(0, (view.start - 50) / 60 * HOUR); };
 
 /* ---------- Pages side by side ---------- */
 const panel = (d, evs) => ({ month: monthPanel, dots: dotsPanel, week: weekPanel, day: dayPanel }[look.mode](d, evs));
@@ -226,15 +255,18 @@ export function pick(d) {
   if (look.mode === 'dots') { agenda(true); $('#agenda').scrollTo({ top: 0, behavior: 'smooth' }); }
 }
 
-function setMode(mode) {
+// `from` is what was tapped, so the new view grows out of it.
+function setMode(mode, from) {
   if (mode === look.mode) return;
   finishSlide();
+  const box = $('#pager').getBoundingClientRect(), at = from?.getBoundingClientRect();
   look.mode = mode;
   if (isMonth()) look.month = mode;
   keep();
   render(true);
   hooks.header();
-  animate($('#pager'), [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], 380);
+  animate($('#pager'), [{ opacity: 0, transform: `scale(${at ? .86 : .97})` }, { opacity: 1, transform: 'none' }], 420);
+  $('#pager').style.transformOrigin = at ? `${at.left + at.width / 2 - box.left}px ${at.top + at.height / 2 - box.top}px` : '';
 }
 
 /* ---------- The bar above the calendar ---------- */
@@ -242,7 +274,11 @@ let modes;
 function bar() {
   modes.pick(isMonth() ? 'month' : look.mode);
   const here = look.mode === 'dots' ? day === D.today() : period(day) === period(D.today());
-  $('#today').disabled = here;
+  const today = $('#today');
+  if (today.hidden !== here) {
+    today.hidden = here;
+    if (!here) animate(today, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], 320);
+  }
   const flip = $('#flip'), dots = look.mode === 'dots';
   flip.hidden = !isMonth();
   if (flip.dataset.now !== look.mode) {
@@ -259,13 +295,31 @@ function bar() {
     line.onclick = () => { look.hide = []; keep(); render(true); };
   } else if (next) {
     line.replaceChildren(h('i', { '--c': colorVar(next.o.ev.c) }), h('span', null, h('b', null, next.left === 1 ? 'Tomorrow' : `${next.left} days`), next.left === 1 ? ` is ${next.o.ev.t}` : ` until ${next.o.ev.t}`));
-    line.onclick = () => hooks.edit(S.get(next.o.ev.id));
+    line.onclick = () => planCard(next.o);
   }
 }
 
 export function options() {
-  const views = [['month', 'Month', 'words'], ['dots', 'Month with dots', 'dots'], ['week', 'Week', 'week'], ['day', 'Day', 'hours']];
-  const jump = h('input', { type: 'date', value: day, 'aria-label': 'Go to a date', onchange: () => { if (jump.value) { closeSheet(); pick(jump.value); } } });
+  const views = [['month', 'Month', 'words'], ['dots', 'Dots', 'dots'], ['week', 'Week', 'week'], ['day', 'Day', 'hours']];
+  // A year of months to jump around in.
+  let year = D.year(day);
+  const months = h('div.months'), now = D.today();
+  const draw = () => months.replaceChildren(
+    h('div.year', null, h('button.round', { 'aria-label': 'Year before', onclick: () => turn(-1) }, icon('back')), h('b', null, String(year)), h('button.round', { 'aria-label': 'Year after', onclick: () => turn(1) }, icon('next'))),
+    h('div.twelve', null, Array.from({ length: 12 }, (_, m) => {
+      const d = D.make(year, m, 1);
+      return h(`button${d === monthOf(now) ? '.now' : ''}`, { 'aria-label': D.fmt(d, { month: 'long', year: 'numeric' }), 'aria-current': d === monthOf(day) ? 'true' : null, onclick: () => {
+        closeSheet();
+        if (monthOf(day) !== d) pick(d === monthOf(now) ? now : d);
+      } }, D.fmt(d, { month: 'short' }));
+    })));
+  const turn = (n) => {
+    year += n;
+    draw();
+    buzz(5);
+    animate($('.twelve', months), [{ opacity: 0, transform: `translateX(${n * 26}px)` }, { opacity: 1, transform: 'none' }], 320);
+  };
+  draw();
   const chips = h('div.swatches', { role: 'group', 'aria-label': 'Colors to show' }, COLORS.map(([c]) => h('button', { '--c': colorVar(c), role: 'checkbox', 'aria-checked': String(!look.hide.includes(c)), onclick: (e) => {
     const off = !look.hide.includes(c);
     look.hide = off ? [...look.hide, c] : look.hide.filter((x) => x !== c);
@@ -276,8 +330,7 @@ export function options() {
   } }, h('i'), h('span', null, colorName(c)))));
   sheet('Calendar', [
     h('div.views', { role: 'radiogroup', 'aria-label': 'View' }, views.map(([k, name, ic]) => h('button', { role: 'radio', 'aria-checked': String(k === look.mode), onclick: () => { closeSheet(); setMode(k); } }, icon(ic), name))),
-    h('div.group', null, h('label.line', null, h('span', null, 'Go to a date'), jump)),
-    h('h3', null, 'Show'), chips]);
+    months, h('h3', null, 'Show'), chips]);
 }
 
 /* ---------- Plans as rows ---------- */
@@ -286,9 +339,9 @@ function when(o) {
   const { ev } = o, bits = [];
   if (o.span) bits.push(`Day ${o.n + 1} of ${o.span + 1}`);
   if (ev.a) { if (!o.span) bits.push('All day'); }
-  else if (!o.span) bits.push(ev.et && ev.et !== ev.st ? `${D.time(ev.st)} – ${D.time(ev.et)}` : D.time(ev.st));
-  else if (o.n === 0) bits.push(`from ${D.time(ev.st)}`);
-  else if (o.n === o.span) bits.push(`until ${D.time(ev.et)}`);
+  else if (!o.span) bits.push(D.range(ev.st, ev.et));
+  else if (o.n === 0) bits.push(`from ${D.short(ev.st)}`);
+  else if (o.n === o.span) bits.push(`until ${D.short(ev.et)}`);
   if (ev.r) bits.push(REPEAT[ev.r]);
   return bits.join(' · ');
 }
@@ -308,7 +361,7 @@ function countdowns(evs, skip = new Set()) {
 
 function eventRow(it) {
   const title = h('strong'), sub = h('small'), note = h('small'), shot = h('img.thumb', { alt: '' }), left = h('span.left');
-  const face = h('button.face1', { onclick: () => { if (row.classList.contains('open')) closeRow(); else hooks.edit(S.get(it.o.ev.id)); } }, h('i'), left, h('div', null, title, sub, note), shot);
+  const face = h('button.face1', { onclick: () => { if (row.classList.contains('open')) closeRow(); else planCard(it.o, opened && day1); } }, h('i'), left, h('div', null, title, sub, note), shot);
   const row = h('div.row.ev', null, face);
   swipeRow(row, face, () => removeWithUndo(it.o.ev.id, it.o.ev.t));
   row.update = (next) => {
@@ -364,20 +417,113 @@ function agenda(still) {
 }
 
 // Tapping a day in the written month opens that day.
-let opened = null;
+let opened = null, day1 = '';
 function daySheet(d) {
-  const list = h('div.rows'), none = h('p', null, 'Nothing planned.'), meal = h('button.mealline');
-  opened = (still) => {
-    const now = D.eventsOn(events(), d);
+  day1 = d;
+  const far = D.diff(D.today(), d), list = h('div.rows'), none = h('div.calm', null, icon('cal'), h('p', null, far < 0 ? 'Nothing was planned.' : 'Nothing planned yet.')), meal = h('button.mealline');
+  const strip = h('div.hop');
+  const mine = (still) => {
+    const evs = events(), now = D.eventsOn(evs, d);
+    strip.replaceChildren(weekStrip(d, evs, (to) => { if (to !== d) { buzz(5); daySheet(to); } }));
     rows(list, now.map((o) => ({ key: `${o.ev.id}@${d}`, o })), eventRow, still);
-    none.hidden = !!now.length;
+    none.hidden = !!now.length || !!Dinners.dinner(d);
     mealLine(meal, d);
   };
-  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [meal, list, none,
-    h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }) }, 'Add a plan'),
-    h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See the whole day')], { closed: () => { opened = null; } });
-  opened?.(true);
+  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [strip, meal, list, none,
+    h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }, null, () => daySheet(d)) }, 'Add a plan'),
+    h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See it by the hour')], { closed: () => { if (opened === mine) opened = null; } });
+  opened = mine;
+  opened(true);
 }
+
+/* ---------- One plan, to read ---------- */
+function planCard(o, from) {
+  const ev = S.get(o.ev.id);
+  if (!ev || ev.del) return;
+  const back = from ? () => daySheet(from) : null, now = D.today();
+  const end = D.add(o.start, o.span), start = o.start > now ? o.start : nextStart(ev, now);
+  const left = start ? D.diff(now, start) : 0, photos = (ev.ph || '').split(',').filter(Boolean);
+  const fact = (ic, big, small) => h('div.fact', null, icon(ic), h('div', null, h('strong', null, big), small && h('small', null, small)));
+  const away = o.start <= now && end >= now ? 'Today' : left && start === o.start ? (left === 1 ? 'Tomorrow' : `In ${left} days`) : '';
+  const long = (d) => D.fmt(d, { ...LONG, ...(D.year(d) !== D.year(now) && { year: 'numeric' }) });
+  sheet(ev.t, [
+    h('div.tag', { '--c': colorVar(ev.c) }, h('i'), colorName(ev.c)),
+    h('div.facts', { '--c': colorVar(ev.c) },
+      fact('cal', o.span ? `${D.fmt(o.start, { weekday: 'short', month: 'short', day: 'numeric' })} – ${D.fmt(end, { weekday: 'short', month: 'short', day: 'numeric' })}` : long(o.start), away),
+      fact('hours', ev.a ? 'All day' : D.range(ev.st, ev.et)),
+      ev.r && fact('again', REPEAT[ev.r]),
+      ev.n && fact('note', ev.n)),
+    photos.length > 0 && h(`div.shots${photos.length > 1 ? '.many' : ''}`, null, photos.map((id) => h('button', { 'aria-label': 'View photo', onclick: () => hooks.photo(id) }, P.show(h('img', { alt: '' }), id)))),
+    h('button.main', { onclick: () => hooks.edit(S.get(ev.id), null, null, () => planCard(o, from)) }, 'Edit'),
+    h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete'),
+  ], { back });
+}
+
+/* ---------- Holding a plan to move it ---------- */
+const SNAP = 15; // minutes
+const hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+// The last match wins, because a day's box runs on underneath the weeks below it.
+const under = (q, x, y) => [...document.querySelectorAll(`#track > :nth-child(2) ${q}`)].reverse().find((el) => {
+  const r = el.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+});
+function save(ev, change, text) {
+  const was = Object.fromEntries(Object.keys(change).map((k) => [k, ev[k]]));
+  S.set(ev.id, change);
+  toast(text, 'Undo', () => S.set(ev.id, was));
+}
+const moving = {
+  grab(target, x, y) {
+    const cell = under({ month: '.cell', dots: '.day', week: '.wday', day: '.none' }[look.mode], x, y);
+    const el = look.mode === 'dots' ? null : under(look.mode === 'month' ? '.chipev' : look.mode === 'week' ? '.wev' : '.block', x, y);
+    if (!el) {
+      const d = cell?.dataset.d;
+      if (d) hooks.edit(null, { s: d, e: d });
+      return null;
+    }
+    const ev = S.get(el.dataset.id);
+    if (ev.r) { toast('This one repeats. Tap it to change it'); return null; }
+    finishSlide();
+    if (look.mode === 'day') {
+      if (ev.e > ev.s) return null;
+      const a = mins(ev.st), long = Math.max(0, mins(ev.et || ev.st) - a);
+      return { ev, a, long, to: a };
+    }
+    const ghost = h('div.ghost', { '--c': colorVar(ev.c) }, ev.t);
+    document.body.append(ghost);
+    const load = { ev, ghost, from: cell.dataset.d, to: cell.dataset.d };
+    moving.move(load, { x, y });
+    animate(ghost, [{ opacity: 0, scale: .7 }, { opacity: 1, scale: 1 }], 260);
+    return load;
+  },
+  move(l, { x, y, dy }) {
+    if (!l.ghost) {
+      const to = Math.max(0, Math.min(1439 - l.long, Math.round((l.a + dy / HOUR * 60) / SNAP) * SNAP));
+      const el = $(`#track > :nth-child(2) .block[data-id="${l.ev.id}"]`);
+      if (!el) return;
+      if (to !== l.to) buzz(4);
+      l.to = to;
+      el.classList.add('held');
+      el.style.top = `${to / 60 * HOUR + 1}px`;
+      $('small', el).textContent = D.range(hhmm(to), hhmm(to + l.long));
+      return;
+    }
+    l.ghost.style.transform = `translate(${Math.max(8, Math.min(innerWidth - l.ghost.offsetWidth - 8, x - l.ghost.offsetWidth / 2))}px, ${y - 62}px)`;
+    const cell = under(look.mode === 'month' ? '.cell' : '.wday', x, y);
+    if (cell && cell.dataset.d !== l.to) { l.to = cell.dataset.d; buzz(4); }
+    for (const c of document.querySelectorAll('#track .cell, #track .wday')) c.classList.toggle('over', c === cell);
+  },
+  drop(l, at) {
+    if (l.ghost) {
+      for (const c of document.querySelectorAll('#track .over')) c.classList.remove('over');
+      const a = animate(l.ghost, [{ opacity: 1 }, { opacity: 0, scale: .8 }], 180);
+      a.onfinish = a.oncancel = () => l.ghost.remove();
+      const n = at ? D.diff(l.from, l.to) : 0;
+      if (n) save(l.ev, { s: D.add(l.ev.s, n), e: D.add(l.ev.e || l.ev.s, n) }, `Moved to ${dayLabel(D.add(l.ev.s, n))}`);
+    } else if (at && l.to !== l.a) save(l.ev, { st: hhmm(l.to), et: hhmm(l.to + l.long) }, `Moved to ${D.short(hhmm(l.to))}`);
+    else panels();
+  },
+};
 
 /* ---------- Drawing and touch ---------- */
 export function render(still) {
@@ -414,6 +560,7 @@ export function setup(given) {
   });
   // Older phones may scroll a clipped box to show what has focus, so undo that.
   $('#pager').addEventListener('scroll', (e) => { if (e.target === e.currentTarget) e.target.scrollLeft = e.target.scrollTop = 0; });
+  carry($('#pager'), moving);
   let pulled = 0;
   drag($('#pager'), {
     start: () => { finishSlide(); pulled = 0; },
@@ -424,7 +571,7 @@ export function setup(given) {
     },
   });
   // The written month fits as many plans as there is room for.
-let tall = 0;
+  let tall = 0;
   new ResizeObserver(() => {
     const now = $('#pager').clientHeight;
     if (now === tall || sliding || look.mode !== 'month' || $('#app').hidden) return;

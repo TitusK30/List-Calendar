@@ -38,6 +38,10 @@ const PATHS = {
   palette: 'M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z',
   phones: 'M5.5 4h6v13h-6zM14 8h4.5v12h-6v-3',
   shop: 'M5 10.5V20h14v-9.5M4 4.5h16l1 4.2a2.6 2.6 0 0 1-4.6 1.4 2.8 2.8 0 0 1-4.4 0 2.8 2.8 0 0 1-4.4 0A2.6 2.6 0 0 1 3 8.7zM10 20v-5h4v5',
+  back: 'M15 5l-7 7 7 7',
+  again: 'M5 11.5A6 6 0 0 1 11 6h7.5M16 3l3 3-3 3M19 12.5A6 6 0 0 1 13 18H5.5M8 21l-3-3 3-3',
+  flag: 'M6 21V4M6 4.5h11.5l-2.5 4 2.5 4H6',
+  note: 'M5 6h14M5 11h14M5 16h8',
   star: 'M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.8l5.6-.7z',
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
@@ -106,8 +110,8 @@ export const hideToast = () => $('#toast').classList.remove('in');
 let closing, onClose, opener;
 export const sheetOpen = () => document.body.classList.contains('behind');
 
-export function sheet(title, content, { focus, closed } = {}) {
-  const el = $('#sheet');
+export function sheet(title, content, { focus, closed, back } = {}) {
+  const el = $('#sheet'), was = sheetOpen() ? el.offsetHeight : 0;
   if (sheetOpen()) onClose?.();
   else opener = document.activeElement;
   clearTimeout(closing);
@@ -116,11 +120,15 @@ export function sheet(title, content, { focus, closed } = {}) {
   el.setAttribute('aria-label', title);
   const body = h('div.body', null, content);
   el.replaceChildren(
-    h('div.grab', null, h('div', null, h('h2', null, title), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('x')))),
+    h('div.grab', null, h('div', null, back && h('button.round.back', { 'aria-label': 'Back', onclick: back }, icon('back')), h('h2', null, title), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('x')))),
     body,
   );
-  if (sheetOpen()) animate(body, [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], 380);
   el.style.transform = '';
+  if (was) {
+    // One popup turning into another glides to its new height.
+    animate(body, [{ opacity: 0 }, { opacity: 1 }], 260);
+    animate(el, [{ transform: `translateY(${el.offsetHeight - was}px)` }, { transform: 'none' }], 420);
+  }
   el.offsetHeight; // settle the starting position so the slide runs
   el.classList.add('in');
   document.body.classList.add('behind');
@@ -152,8 +160,7 @@ function setupSheet() {
   shade.addEventListener('click', back);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
   // Pull down on the top of the sheet to put it away.
-  drag(el, {
-    accept: (e) => e.target.closest('.grab') && !e.target.closest('button'),
+  const pull = {
     axis: 'y',
     start: () => { el.classList.add('drag'); shade.style.transition = 'none'; },
     move: ({ dy }) => {
@@ -166,7 +173,43 @@ function setupSheet() {
       if (dy > el.offsetHeight * .35 || vy > .5) closeSheet();
       else { el.style.transform = ''; shade.style.opacity = ''; }
     },
-  });
+  };
+  drag(el, { ...pull, accept: (e) => e.target.closest('.grab') && !e.target.closest('button') });
+  // From the top of its contents, a pull down anywhere does the same.
+  let t0 = null, on = false, trail = [];
+  const stop = (e) => {
+    t0 = null;
+    if (!on) return;
+    on = false;
+    swallow = performance.now() + 60;
+    const a = trail[0], b = trail.at(-1);
+    pull.end({ dy: e.type === 'touchcancel' ? 0 : b[1], vy: e.type === 'touchcancel' ? 0 : (b[1] - a[1]) / Math.max(16, e.timeStamp - a[0]) });
+  };
+  el.addEventListener('touchstart', (e) => {
+    const body = e.target.closest('.body');
+    t0 = body && e.touches.length === 1 && body.scrollTop <= 0 && !e.target.closest('textarea, input:focus') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    on = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!t0) return;
+    const dx = e.touches[0].clientX - t0.x, dy = e.touches[0].clientY - t0.y;
+    if (!on) {
+      if (held || reordering || dy < -4 || Math.abs(dx) > 8) { t0 = null; return; }
+      if (dy < Math.max(5, Math.abs(dx))) return;
+      if (!e.cancelable) { t0 = null; return; }
+      on = true;
+      t0.y = e.touches[0].clientY;
+      trail = [];
+      pull.start();
+    }
+    e.preventDefault();
+    const y = e.touches[0].clientY - t0.y;
+    trail.push([e.timeStamp, y]);
+    while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift();
+    pull.move({ dy: y });
+  }, { passive: false });
+  el.addEventListener('touchend', stop);
+  el.addEventListener('touchcancel', stop);
 }
 
 /* A small card in the middle of the screen */
@@ -226,6 +269,45 @@ export function hold(el, fn, accept = () => true) {
   });
   el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, stop);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Hold something, then carry it. `grab` returns what was picked up, or nothing.
+export function carry(el, { grab, move, drop }) {
+  let timer, x, y, id, load = null;
+  const stop = () => clearTimeout(timer);
+  el.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button || load) return;
+    x = e.clientX; y = e.clientY; id = e.pointerId;
+    stop();
+    timer = setTimeout(() => {
+      held = true;
+      swallow = Infinity;
+      buzz(15);
+      load = grab(e.target, x, y) || null;
+      const up = (u) => {
+        if (u.pointerId !== id) return;
+        held = false;
+        swallow = performance.now() + 80;
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', up, true);
+        const l = load;
+        load = null;
+        if (l) drop(l, u.type === 'pointerup' ? { x: u.clientX, y: u.clientY, dx: u.clientX - x, dy: u.clientY - y } : null);
+      };
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', up, true);
+    }, 400);
+  });
+  addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    if (load) move(load, { x: e.clientX, y: e.clientY, dx: e.clientX - x, dy: e.clientY - y });
+    else if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop();
+  });
+  addEventListener('pointerup', stop, true);
+  addEventListener('pointercancel', stop, true);
+  // While something is in hand, the page under it must not scroll.
+  el.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 

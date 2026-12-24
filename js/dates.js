@@ -20,6 +20,15 @@ export const time = (hm) =>
   new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
     .format(Date.UTC(2020, 0, 1, +hm.slice(0, 2), +hm.slice(3, 5)));
 
+// Easy to scan: "6 PM", and "10 – 11:30 AM" when both ends share it.
+export const short = (hm) => time(hm).replace(/^(\d+):00(?=\s?[AP]M$)/i, '$1');
+export function range(from, to) {
+  const a = short(from);
+  if (!to || to === from) return a;
+  const b = short(to), half = /\s?[AP]M$/i;
+  return `${a.match(half)?.[0] === b.match(half)?.[0] ? a.replace(half, '') : a} – ${b}`;
+}
+
 // Does a repeat of `ev` begin on `day`? The 31st falls back to a short month's last day.
 function beginsOn(ev, day) {
   if (day < ev.s) return false;

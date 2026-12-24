@@ -61,20 +61,20 @@ function go(next) {
 
 /* ---------- Adding and editing plans ---------- */
 // `start` fills in a new plan, and `saved` runs once it is kept.
-function editEvent(ev, start, saved) {
+function editEvent(ev, start, saved, back) {
   const fresh = !ev;
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
   const v = { t: '', c: 'green', s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
   v.et ||= `${String(Math.min(23, +v.st.slice(0, 2) + 1)).padStart(2, '0')}:${v.st.slice(3)}`;
 
   const title = field({ placeholder: fresh ? 'Dinner with Mom Friday at 6' : 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
-  const note = field({ placeholder: 'Note', 'aria-label': 'Note', value: v.n, maxLength: 500, enterkeyhint: 'done' });
+  const note = field({ placeholder: 'Add a note', 'aria-label': 'Note', value: v.n, maxLength: 500, enterkeyhint: 'done' });
   const save = h('button.main.stick', { type: 'submit' }, fresh ? 'Add to calendar' : 'Save');
   const ready = () => { save.disabled = !title.input.value.trim(); };
   title.input.addEventListener('input', ready);
   ready();
 
-  const swatches = h('div.swatches', { role: 'radiogroup', 'aria-label': 'Color' }, COLORS.map(([c]) =>
+  const swatches = h('div.swatches.six', { role: 'radiogroup', 'aria-label': 'Color' }, COLORS.map(([c]) =>
     h('button', { role: 'radio', '--c': colorVar(c), 'aria-checked': String(v.c === c), onclick: (e) => {
       v.c = c;
       buzz(5);
@@ -85,6 +85,16 @@ function editEvent(ev, start, saved) {
   const st = h('input', { type: 'time', value: v.st, 'aria-label': 'Start time' });
   const ed = h('input', { type: 'date', value: v.e || v.s, 'aria-label': 'End date', required: true });
   const et = h('input', { type: 'time', value: v.et, 'aria-label': 'End time' });
+  // The phone's own pickers, under a date that reads like one.
+  const pretty = (input, read) => {
+    const text = h('span'), show = () => { text.textContent = input.value ? read(input.value) : ''; };
+    input.addEventListener('change', show);
+    input.addEventListener('click', () => { try { input.showPicker?.(); } catch { /* the phone opens it by itself */ } });
+    show();
+    return Object.assign(h('label.datepill', null, text, input), { show });
+  };
+  const readDay = (d) => (d === D.today() ? 'Today' : d === D.add(D.today(), 1) ? 'Tomorrow' : D.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', ...(D.year(d) !== D.year(D.today()) && { year: 'numeric' }) }));
+  const pills = [pretty(sd, readDay), pretty(st, D.short), pretty(ed, readDay), pretty(et, D.short)];
   const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   // Moving the start carries the end along, so the length stays the same.
@@ -92,16 +102,19 @@ function editEvent(ev, start, saved) {
     if (!sd.value) sd.value = v.s;
     ed.value = D.add(sd.value, Math.max(0, D.diff(v.s, ed.value)));
     v.s = sd.value;
+    refresh();
   });
-  ed.addEventListener('change', () => { if (!ed.value || ed.value < sd.value) ed.value = sd.value; });
+  ed.addEventListener('change', () => { if (!ed.value || ed.value < sd.value) ed.value = sd.value; refresh(); });
   st.addEventListener('change', () => {
     if (!st.value) st.value = v.st;
     const len = Math.max(0, mins(et.value || st.value) - mins(v.st));
     if (ed.value === sd.value) et.value = hm(Math.min(1439, mins(st.value) + len));
     v.st = st.value;
+    refresh();
   });
-  const times = () => { st.hidden = et.hidden = all.checked; };
-  const all = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.a, onchange: times, 'aria-label': 'All day' });
+  const refresh = () => pills.forEach((p) => p.show());
+  const times = () => { pills[1].hidden = pills[3].hidden = all.checked; };
+  const all = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.a, onchange: () => { times(); buzz(5); }, 'aria-label': 'All day' });
   times();
 
   const repeat = seg([['', 'Once'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']], v.r || '', (r) => { v.r = r; }, 'Repeat');
@@ -116,6 +129,7 @@ function editEvent(ev, start, saved) {
     if (!p.a) { v.st = st.value = p.st; et.value = p.et; }
     v.r = p.r; repeat.pick(p.r);
     times();
+    refresh();
   };
   const listen = () => {
     const text = title.input.value, p = fresh && text !== ignore ? parse(text, D.today(), base.s) : null;
@@ -173,17 +187,23 @@ function editEvent(ev, start, saved) {
     buzz();
   };
 
+  // What most plans don't need stays folded away until it is used.
+  const extra = h('div.stack', { hidden: !(v.r || v.cd || v.n || v.ph) },
+    repeat, h('div.group', null, h('label.line', null, icon('flag'), h('span', null, 'Count down to it'), cd)), note.wrap, shots);
+  const more = h('button.plain.soft.unfold', { hidden: !extra.hidden, onclick: () => {
+    extra.hidden = false;
+    more.hidden = true;
+    animate(extra, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], 340);
+  } }, 'Repeat, note, photo', icon('down'));
+
   sheet(fresh ? 'New plan' : 'Edit plan', h('form.stack', { onsubmit: submit, noValidate: true },
     title.wrap, heard, swatches,
     h('div.group', null,
       h('label.line', null, h('span', null, 'All day'), all),
-      h('div.line', null, h('span', null, 'Starts'), sd, st),
-      h('div.line', null, h('span', null, 'Ends'), ed, et),
-      h('label.line', null, h('span', null, 'Count down'), cd)),
-    repeat,
-    note.wrap, shots, save,
-    !fresh && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
-  { focus: fresh ? title.input : null });
+      h('div.line', null, h('span', null, 'Starts'), pills[0], pills[1]),
+      h('div.line', null, h('span', null, 'Ends'), pills[2], pills[3])),
+    more, extra, save),
+  { focus: fresh ? title.input : null, back });
 }
 
 /* ---------- Welcome ---------- */
@@ -270,7 +290,7 @@ Lists.setup({ visible: () => tab === 'list', render });
 Dinners.setup({ visible: () => tab === 'meals' });
 Us.setup({ plan: (start, saved) => editEvent(null, start, saved), show });
 
-Cal.setup({ edit: editEvent, header });
+Cal.setup({ edit: editEvent, header, photo: Us.viewer });
 
 let hadPartner = !!S.partner();
 S.onChange(({ touched, error }) => {

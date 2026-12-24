@@ -112,7 +112,7 @@ export function apply(change) {
   const css = Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(';') + `;color-scheme:${dark ? 'dark' : 'light'}`;
   document.documentElement.style.cssText = css + (document.documentElement.style.getPropertyValue('--kb') ? `;--kb:${document.documentElement.style.getPropertyValue('--kb')}` : '');
   // The strip behind the clock follows the page.
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = vars.bg;
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) { const n = m.cloneNode(); n.content = vars.bg; m.replaceWith(n); }
   try { localStorage.setItem(KEY, JSON.stringify({ ...t, css, night: t.auto ? phoneDark.matches : null })); } catch { /* the theme still shows until the app closes */ }
 }
 phoneDark.addEventListener('change', () => apply());

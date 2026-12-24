@@ -1,7 +1,7 @@
 // Keeps the whole app on the phone so it opens instantly, even offline.
 // Change VERSION with every release so phones pick up the new files together.
-const VERSION = '3';
-const FILES = ['./', 'app.css', 'js/app.js', 'js/ui.js', 'js/store.js', 'js/dates.js', 'js/config.js', 'js/common.js', 'js/aisles.js', 'js/parse.js', 'js/lists.js', 'js/dinners.js', 'js/photos.js', 'js/looks.js', 'js/us.js', 'js/calendar.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
+const VERSION = '4';
+const FILES = ['./', 'app.css', 'js/app.js', 'js/ui.js', 'js/store.js', 'js/dates.js', 'js/config.js', 'js/common.js', 'js/parse.js', 'js/lists.js', 'js/dinners.js', 'js/photos.js', 'js/looks.js', 'js/us.js', 'js/calendar.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
 const CACHE = `ours-${VERSION}`;
 
 self.addEventListener('install', (e) => {

@@ -5,12 +5,13 @@ import * as Lists from './lists.js';
 import * as Todos from './todos.js';
 import * as Cats from './cats.js';
 import * as Backup from './backup.js';
+import * as Notify from './notify.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import * as Cal from './calendar.js';
 import { parse } from './parse.js';
 import { apply as applyLook } from './looks.js';
-import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popupOpen, closeRow, reordering, animate, buzz, seg, setup } from './ui.js';
+import { $, h, icon, field, toast, sheet, closeSheet, closePopup, sheetOpen, popupOpen, closeRow, reordering, animate, buzz, seg, setup } from './ui.js';
 import { cats, datePill, initial, count, dayLabel, removeWithUndo, light } from './common.js';
 
 let tab = 'cal';
@@ -292,7 +293,7 @@ $('#newsclear').addEventListener('click', S.clearNews);
 // Opens the page a change lives on.
 function show(id) {
   const r = S.get(id);
-  if (id[0] === 'e') { go('cal'); if (r.s && !r.del) Cal.pick(r.r ? D.today() : r.s); }
+  if (id[0] === 'e') { go('cal'); if (r?.s && !r.del) Cal.pick(r.r ? D.today() : r.s); }
   else if (id[0] === 'k') go('tasks');
   else if (id[0] === 'd') go('meals');
   else if (id[0] === 'j') Us.dateJar();
@@ -321,10 +322,31 @@ S.onChange(({ touched, error }) => {
 
 if (S.me().ready) open(); else welcome();
 Backup.welcomeBack();
+if (S.me().ready) { Notify.refresh(); setTimeout(Notify.askAgain, 1200); }
+
+// A tapped notification opens what it is about, once it has reached this phone.
+let going = '';
+function follow(id) {
+  if (!id || !S.me().ready) return;
+  going = '';
+  closePopup();
+  closeSheet();
+  if (id === 'today') { go('cal'); Cal.pick(D.today()); }
+  else if (!/^[eikl]_[a-z0-9]+$/.test(id)) return;
+  else if (!S.get(id)) { going = id; S.sync(); }
+  else if (id[0] === 'l') Us.greet();
+  else show(id);
+}
+S.onChange(({ touched }) => { if (going && touched) { const id = going; going = ''; if (S.get(id)) follow(id); } });
+const asked = new URLSearchParams(location.search).get('go');
+if (asked) { history.replaceState(null, '', location.pathname); follow(asked); }
+navigator.serviceWorker?.addEventListener('message', (e) => follow(e.data?.go));
+navigator.serviceWorker?.startMessages?.();
 S.start();
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.me().ready) return;
+  Notify.refresh();
   if (Cal.refreshDay()) { if (!sheetOpen()) Cal.finishSlide(); open(); }
 });
 

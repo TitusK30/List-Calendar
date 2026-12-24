@@ -4,25 +4,21 @@ import * as P from './photos.js';
 import * as Lists from './lists.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
+import * as Cal from './calendar.js';
 import { parse } from './parse.js';
 import { apply as applyLook } from './looks.js';
-import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popupOpen, drag, swipeRow, closeRow, rows, reordering, animate, buzz, seg, setup } from './ui.js';
-import { COLORS, colorVar, colorName, initial, count, dayLabel, removeWithUndo, isLit, light } from './common.js';
+import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popupOpen, closeRow, reordering, animate, buzz, seg, setup } from './ui.js';
+import { COLORS, colorVar, colorName, initial, count, dayLabel, removeWithUndo, light } from './common.js';
 
 let tab = 'cal';
-let day = D.today(), lastToday = day;
-let view = { y: D.year(day), m: D.month(day) };
 
 /* ---------- Header and tabs ---------- */
 function header() {
   const t = $('#title');
-  if (tab === 'cal') t.replaceChildren(D.fmt(D.make(view.y, view.m, 1), { month: 'long' }) + ' ', h('span', null, String(view.y)));
+  if (tab === 'cal') t.replaceChildren(...Cal.title(), icon('down'));
   else if (tab === 'meals') t.replaceChildren('Dinners');
   else t.replaceChildren(h('span.cut', null, Lists.title()), icon('down'));
-  t.setAttribute('aria-label', { cal: 'Go to today', meals: 'Back to top', list: `${Lists.title()}. Change list` }[tab]);
-  const away = day !== D.today();
-  $('#today').classList.toggle('off', !away);
-  $('#today').inert = !away;
+  t.setAttribute('aria-label', { cal: `${t.textContent}. Change view`, meals: 'Back to top', list: `${Lists.title()}. Change list` }[tab]);
 
   const mine = S.me().name, other = S.partner()?.name;
   $('#people').replaceChildren(
@@ -63,161 +59,12 @@ function go(next) {
   animate($('#title'), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 360);
 }
 
-/* ---------- Calendar ---------- */
-const events = () => S.all('e').filter((e) => e.s);
-const cellRows = (v) => Math.ceil(D.monthCells(v.y, v.m).length / 7);
-const shiftMonth = (v, n) => { const d = D.make(v.y, v.m + n, 1); return { y: D.year(d), m: D.month(d) }; };
-
-function month(v, evs) {
-  const now = D.today();
-  return h('div.month', null, D.monthCells(v.y, v.m).map((d) => {
-    if (!d) return h('span');
-    const list = D.eventsOn(evs, d);
-    const colors = [...new Set(list.map((o) => o.ev.c))].slice(0, 4);
-    return h(`button.day${d === now ? '.now' : ''}${d === day ? '.on' : ''}`, {
-      'data-d': d,
-      'aria-label': `${D.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}${list.length ? `, ${list.length} planned` : ''}`,
-    }, h('b', null, String(D.dom(d))), h('span.dots', null, colors.map((c) => h('i', { '--c': colorVar(c) }))));
-  }));
-}
-
-function months() {
-  const evs = events();
-  $('#track').replaceChildren(...[-1, 0, 1].map((n) => {
-    const el = month(shiftMonth(view, n), evs);
-    if (n) el.inert = true;
-    return el;
-  }));
-  fitPager(view);
-}
-function fitPager(v) {
-  const cell = $('.day')?.offsetHeight || 50;
-  $('#pager').style.height = cellRows(v) * cell + 9 + 'px';
-}
-
-let sliding = null;
-function slideMonth(n, from = 0) {
-  finishSlide();
-  const w = $('#pager').offsetWidth, track = $('#track');
-  const next = shiftMonth(view, n);
-  if (n) {
-    fitPager(next);
-    view = next;
-    const now = D.today();
-    day = D.year(now) === next.y && D.month(now) === next.m ? now : D.make(next.y, next.m, 1);
-    header();
-    agenda(true);
-    animate($('#title'), [{ opacity: 0, transform: `translateX(${n * 18}px)` }, { opacity: 1, transform: 'none' }], 380);
-  }
-  track.style.transform = '';
-  const a = animate(track, [{ transform: `translateX(${-w + from}px)` }, { transform: `translateX(${-w - n * w}px)` }], 440);
-  sliding = a;
-  a.onfinish = () => { if (sliding === a) { sliding = null; if (n) months(); } };
-}
-function finishSlide() {
-  if (!sliding) return;
-  sliding.cancel();
-  sliding = null;
-  months();
-}
-
-function pick(d) {
-  if (D.year(d) !== view.y || D.month(d) !== view.m) {
-    const n = D.make(view.y, view.m, 1) < d ? 1 : -1;
-    // Jump straight there, sliding one page in the right direction.
-    view = shiftMonth({ y: D.year(d), m: D.month(d) }, -n);
-    months();
-    slideMonth(n);
-  }
-  day = d;
-  for (const c of document.querySelectorAll('.day')) c.classList.toggle('on', c.dataset.d === d);
-  header();
-  agenda(true);
-  $('#agenda').scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-const REPEAT = { w: 'Every week', m: 'Every month', y: 'Every year' };
-function when(o) {
-  const { ev } = o, bits = [];
-  if (o.span) bits.push(`Day ${o.n + 1} of ${o.span + 1}`);
-  if (ev.a) { if (!o.span) bits.push('All day'); }
-  else if (!o.span) bits.push(ev.et && ev.et !== ev.st ? `${D.time(ev.st)} – ${D.time(ev.et)}` : D.time(ev.st));
-  else if (o.n === 0) bits.push(`from ${D.time(ev.st)}`);
-  else if (o.n === o.span) bits.push(`until ${D.time(ev.et)}`);
-  if (ev.r) bits.push(REPEAT[ev.r]);
-  return bits.join(' · ');
-}
-function nextStart(ev, from) {
-  if (!ev.r) return ev.s > from ? ev.s : null;
-  for (let i = 1; i <= 366; i++) { const d = D.add(from, i); if (D.occurrence(ev, d) === d) return d; }
-  return null;
-}
-
-function eventRow(it) {
-  const title = h('strong'), sub = h('small'), note = h('small'), shot = h('img.thumb', { alt: '' }), left = h('span.left');
-  const face = h('button.face1', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editEvent(S.get(it.o.ev.id)); } }, h('i'), left, h('div', null, title, sub, note), shot);
-  const row = h('div.row.ev', null, face);
-  swipeRow(row, face, () => removeWithUndo(it.o.ev.id, it.o.ev.t));
-  row.update = (next) => {
-    it = next;
-    const { ev } = it.o;
-    row.style.setProperty('--c', colorVar(ev.c));
-    title.textContent = ev.t;
-    const n = it.left;
-    left.hidden = n == null;
-    if (n != null) left.replaceChildren(h('b', null, String(n)), n === 1 ? 'day' : 'days');
-    const ph = (ev.ph || '').split(',')[0];
-    shot.hidden = !ph;
-    if (ph) P.show(shot, ph);
-    sub.textContent = n != null ? D.fmt(it.o.start, { weekday: 'long', month: 'long', day: 'numeric' }) : it.far ? `${dayLabel(it.o.start)} · ${when(it.o)}` : when(it.o);
-    note.textContent = ev.n || '';
-    note.hidden = !ev.n || it.far;
-    row.classList.toggle('fresh', isLit(ev.id));
-  };
-  return row;
-}
-
-function agenda(still) {
-  const evs = events(), list = D.eventsOn(evs, day);
-  $('#dayname').textContent = D.diff(D.today(), day) ? D.fmt(day, { weekday: 'long', month: 'long', day: 'numeric' }) : `Today, ${D.fmt(day, { weekday: 'long' })}`;
-  rows($('#dayrows'), list.map((o) => ({ key: `${o.ev.id}@${day}`, o })), eventRow, still);
-  $('#dayempty').textContent = list.length ? '' : 'Nothing planned.';
-  $('#dayempty').hidden = !!list.length;
-  const meal = Dinners.dinner(day), eat = $('#daymeal');
-  eat.hidden = !meal;
-  if (meal) eat.replaceChildren(icon('fork'), h('span', null, meal.t));
-
-  const seen = new Set(list.map((o) => o.ev.id)), ahead = [], now = D.today();
-  // Countdowns sit with today, where they get seen, and stay out of the way elsewhere.
-  if (day === now) {
-    for (const ev of evs) {
-      const start = ev.cd && !seen.has(ev.id) && nextStart(ev, now);
-      if (start) ahead.push({ key: `${ev.id}@cd`, left: D.diff(now, start), o: { ev, start, day: start, n: 0, span: 0 } });
-    }
-    ahead.sort((a, b) => a.left - b.left);
-    ahead.length = Math.min(ahead.length, 3);
-    for (const a of ahead) seen.add(a.o.ev.id);
-  }
-  rows($('#countrows'), ahead, eventRow, still);
-  $('#countname').hidden = !ahead.length;
-
-  const soon = [];
-  for (let i = 1; i <= 60 && soon.length < 4; i++) {
-    for (const o of D.eventsOn(evs, D.add(day, i))) {
-      if (o.n || seen.has(o.ev.id) || soon.length >= 4) continue;
-      seen.add(o.ev.id);
-      soon.push({ key: `${o.ev.id}@${o.start}`, o, far: true });
-    }
-  }
-  rows($('#soonrows'), soon, eventRow, still);
-  $('#soonname').hidden = !soon.length;
-}
-
+/* ---------- Adding and editing plans ---------- */
 // `start` fills in a new plan, and `saved` runs once it is kept.
 function editEvent(ev, start, saved) {
   const fresh = !ev;
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
-  const v = { t: '', c: 'green', s: day, e: day, a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
+  const v = { t: '', c: 'green', s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
   v.et ||= `${String(Math.min(23, +v.st.slice(0, 2) + 1)).padStart(2, '0')}:${v.st.slice(3)}`;
 
   const title = field({ placeholder: fresh ? 'Dinner with Mom Friday at 6' : 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
@@ -261,7 +108,7 @@ function editEvent(ev, start, saved) {
 
   /* Just say it: days and times in the title fill in the fields below. */
   let said = null, ignore = '';
-  const base = { s: v.s, st: v.st, et: v.et };
+  const base = { s: v.s, e: v.e, a: v.a, r: v.r, st: v.st, et: v.et };
   const heard = h('div.heard', { hidden: true });
   const fill = (p) => {
     v.s = sd.value = p.s; ed.value = p.e;
@@ -276,10 +123,10 @@ function editEvent(ev, start, saved) {
     said = p?.title ? p : null;
     if (said) {
       if (JSON.stringify({ ...was, title: 0 }) !== JSON.stringify({ ...said, title: 0 })) fill(said);
-      const bits = [dayLabel(said.s) + (said.e !== said.s ? ` to ${dayLabel(said.e)}` : ''), !said.a && D.time(said.st), REPEAT[said.r]].filter(Boolean);
+      const bits = [dayLabel(said.s) + (said.e !== said.s ? ` to ${dayLabel(said.e)}` : ''), !said.a && D.time(said.st), Cal.REPEAT[said.r]].filter(Boolean);
       heard.replaceChildren(h('span', null, h('b', null, said.title), bits.join(' · ')),
         h('button.round.small', { 'aria-label': 'Keep the words as typed', onclick: () => { ignore = title.input.value; listen(); } }, icon('x')));
-    } else if (was) fill({ s: base.s, e: base.s, a: 1, r: '' });
+    } else if (was) fill(base);
     heard.hidden = !said;
   };
   title.input.addEventListener('input', listen);
@@ -318,7 +165,8 @@ function editEvent(ev, start, saved) {
     const id = ev?.id || S.newId('e');
     closeSheet();
     if (saved) go('cal');
-    if (tab === 'cal' && s !== day && !D.occurrence({ ...v, s, e: end }, day)) pick(s);
+    Cal.reveal(v.c);
+    if (tab === 'cal' && s !== Cal.selected() && !D.occurrence({ ...v, s, e: end }, Cal.selected())) Cal.pick(s);
     S.set(id, { t, c: v.c, s, e: end, a: all.checked ? 1 : 0, st: st.value, et: stop, r: v.r, n: note.input.value.trim(), cd: cd.checked ? 1 : 0, ph: ids.join(',') });
     if (ids.length) P.flush().then((e) => { if (e === 'full') toast('The shared photo space is full'); });
     saved?.();
@@ -381,8 +229,7 @@ function welcome() {
 /* ---------- Start ---------- */
 function render() {
   if (reordering) return;
-  if (!sliding) months();
-  agenda();
+  Cal.render();
   Dinners.render();
   Lists.render();
   header();
@@ -391,13 +238,11 @@ function render() {
 
 function open() {
   $('#app').hidden = false;
-  if (D.today() !== lastToday) { if (day === lastToday) day = D.today(); lastToday = D.today(); view = { y: D.year(day), m: D.month(day) }; }
   render();
 }
 
 setup();
 applyLook();
-$('.dow').append(...Array.from({ length: 7 }, (_, i) => h('span', null, D.fmt(D.add('2023-01-01', i + D.firstWeekday), { weekday: 'short' }))));
 $('[data-tab=cal]').append(icon('cal'), 'Calendar');
 $('[data-tab=meals]').append(icon('fork'), 'Dinners');
 $('[data-tab=list]').append(icon('bag'), 'Lists');
@@ -409,18 +254,14 @@ place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 $('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $('#additem').focus({ preventScroll: true })));
 $('#people').addEventListener('click', Us.people);
-$('#today').addEventListener('click', () => pick(D.today()));
-$('#title').addEventListener('click', () => (tab === 'cal' ? pick(D.today()) : tab === 'list' ? Lists.picker() : $('#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
-$('#track').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (b) { buzz(5); pick(b.dataset.d); } });
-
-$('#daymeal').addEventListener('click', () => Dinners.edit(day));
+$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : tab === 'list' ? Lists.picker() : $('#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
 $('#newsopen').addEventListener('click', Us.whatsNew);
 $('#newsclear').addEventListener('click', S.clearNews);
 
 // Opens the page a change lives on.
 function show(id) {
   const r = S.get(id);
-  if (id[0] === 'e') { go('cal'); if (r.s && !r.del) pick(r.r ? D.today() : r.s); }
+  if (id[0] === 'e') { go('cal'); if (r.s && !r.del) Cal.pick(r.r ? D.today() : r.s); }
   else if (id[0] === 'd') go('meals');
   else if (id[0] === 'j') Us.dateJar();
   else { Lists.openFor(id); go('list'); }
@@ -429,17 +270,7 @@ Lists.setup({ visible: () => tab === 'list', render });
 Dinners.setup({ visible: () => tab === 'meals' });
 Us.setup({ plan: (start, saved) => editEvent(null, start, saved), show });
 
-let pulled = 0;
-drag($('#pager'), {
-  start: () => { finishSlide(); pulled = 0; },
-  move: ({ dx }) => { pulled = dx; $('#track').style.transform = `translateX(${-$('#pager').offsetWidth + dx}px)`; },
-  end: ({ dx, vx }) => {
-    const w = $('#pager').offsetWidth;
-    const n = dx < -w * .3 || (vx < -.35 && dx < 0) ? 1 : dx > w * .3 || (vx > .35 && dx > 0) ? -1 : 0;
-    slideMonth(n, pulled);
-  },
-});
-addEventListener('resize', () => { if (S.me().ready) fitPager(view); });
+Cal.setup({ edit: editEvent, header });
 
 let hadPartner = !!S.partner();
 S.onChange(({ touched, error }) => {
@@ -460,7 +291,7 @@ S.start();
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.me().ready) return;
-  if (D.today() !== lastToday) { if (!sheetOpen()) finishSlide(); open(); }
+  if (Cal.refreshDay()) { if (!sheetOpen()) Cal.finishSlide(); open(); }
 });
 
 if ('serviceWorker' in navigator && !/^(localhost|127\.)/.test(location.hostname)) {

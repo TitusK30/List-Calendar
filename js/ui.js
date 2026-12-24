@@ -26,6 +26,10 @@ const PATHS = {
   bag: 'M5.5 8h13l1 10.5a2 2 0 0 1-2 2.2h-11a2 2 0 0 1-2-2.2zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
   next: 'M9 5l7 7-7 7',
   down: 'M6 9.5l6 6 6-6',
+  dots: 'M4.5 5.5h15M4.5 11h15M7 17.5h.01M12 17.5h.01M17 17.5h.01',
+  words: 'M4 5.5h16v13H4zM4 12h16M7 8.8h5M7 15.3h8',
+  week: 'M5 6h14M5 12h14M5 18h14',
+  hours: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.3l2.8 1.7',
   heart: 'M12 20.2S3.6 15.3 3.6 9.2A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.4 2.5c0 6.1-8.4 11-8.4 11z',
   fork: 'M7 3.5v5a2.5 2.5 0 0 0 5 0v-5M9.5 3.5v17M17 20.5v-7h-2.2c0-5 .7-8.5 2.2-10z',
   jar: 'M7.5 3.5h9M8.5 3.5v3L6.3 9A3 3 0 0 0 5.5 11v6.5a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3V11a3 3 0 0 0-.8-2l-2.2-2.5v-3M9 14.5h.01M12.5 16.5h.01M14.5 13h.01',
@@ -194,6 +198,36 @@ export function closePopup() {
   closed?.();
 }
 
+/* Press and hold */
+let held = false;
+export function hold(el, fn, accept = () => true) {
+  let timer, x, y;
+  const stop = () => { clearTimeout(timer); el.classList.remove('pressing'); };
+  el.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button || !accept(e)) return;
+    x = e.clientX; y = e.clientY;
+    el.classList.add('pressing');
+    timer = setTimeout(() => {
+      stop();
+      held = true;
+      swallow = Infinity; // lifting the finger must not press anything
+      const up = () => {
+        held = false;
+        swallow = performance.now() + 80;
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', up, true);
+      };
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', up, true);
+      buzz(15);
+      fn();
+    }, 450);
+  });
+  el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, stop);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 /* Dragging */
 // One finger, one direction: the gesture starts only after a clear move along its axis.
 let swallow = 0;
@@ -205,7 +239,7 @@ export function drag(el, { accept = () => true, axis = 'x', start, move, end }) 
   });
   el.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id) return;
-    if (reordering && !on) { id = null; return; }
+    if ((reordering || held) && !on) { id = null; return; }
     let dx = e.clientX - x0, dy = e.clientY - y0;
     if (!on) {
       const along = Math.abs(axis === 'x' ? dx : dy), across = Math.abs(axis === 'x' ? dy : dx);

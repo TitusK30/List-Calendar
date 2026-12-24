@@ -6,6 +6,7 @@ import * as P from './photos.js';
 import * as Cats from './cats.js';
 import * as Backup from './backup.js';
 import * as Notify from './notify.js';
+import * as Weather from './weather.js';
 import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, nameOf } from './looks.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popup, closePopup, popupOpen, swipeRow, animate, buzz, seg } from './ui.js';
 import { COLORS, colorVar, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
@@ -303,6 +304,7 @@ function leaveButton() {
   let sure = false;
   return h('button.plain.warn', { onclick: async (e) => {
     if (!sure) { sure = true; e.currentTarget.textContent = 'Tap again to erase this phone’s copy'; return; }
+    Weather.off();
     await Notify.turnOff();
     S.leave();
     await P.clear();

@@ -6,6 +6,7 @@ import * as Todos from './todos.js';
 import * as Cats from './cats.js';
 import * as Backup from './backup.js';
 import * as Notify from './notify.js';
+import * as Weather from './weather.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import * as Cal from './calendar.js';
@@ -69,7 +70,7 @@ function editEvent(ev, start, saved, back) {
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
   const v = { t: '', c: cats()[0].c, s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
   // A plan with no end is kept as ending the moment it starts.
-  let open = !fresh && !v.a && (v.e || v.s) === v.s && (!v.et || v.et === v.st);
+  let open = (!fresh || !!start?.t) && !v.a && (v.e || v.s) === v.s && (!v.et || v.et === v.st);
   if (open) v.et = '';
   v.et ||= `${String(Math.min(23, +v.st.slice(0, 2) + 1)).padStart(2, '0')}:${v.st.slice(3)}`;
 
@@ -106,7 +107,20 @@ function editEvent(ev, start, saved, back) {
     v.st = st.value;
     refresh();
   });
-  const refresh = () => pills.forEach((p) => p.show());
+  // How long it lasts, in one tap.
+  const lasts = h('div.lasts', { role: 'group', 'aria-label': 'How long' });
+  const long = () => {
+    lasts.hidden = all.checked || ed.value !== sd.value;
+    const now = open ? 0 : mins(et.value || st.value) - mins(st.value);
+    lasts.replaceChildren(...[[30, '30 min'], [60, '1 hr'], [90, '1½ hr'], [120, '2 hr'], [180, '3 hr']].filter(([n]) => mins(st.value) + n < 1440).map(([n, name]) => h('button.chip', { 'aria-pressed': String(n === now), onclick: () => {
+      open = false;
+      et.value = hm(mins(st.value) + n);
+      times();
+      buzz(5);
+    } }, name)));
+  };
+  et.addEventListener('change', () => long());
+  const refresh = () => { pills.forEach((p) => p.show()); long(); };
   const noEnd = h('button.round.small', { 'aria-label': 'Remove the end time', onclick: () => { open = true; times(); buzz(5); } }, icon('x'));
   const ends = h('div.line.whenline', null, h('span', null, 'Ends'), pills[2], pills[3], noEnd);
   const addEnd = h('button.line.addend', { onclick: () => {
@@ -122,6 +136,7 @@ function editEvent(ev, start, saved, back) {
     pills[1].hidden = pills[3].hidden = noEnd.hidden = all.checked;
     ends.hidden = open && !all.checked;
     addEnd.hidden = !ends.hidden;
+    refresh();
   };
   const all = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.a, onchange: () => { times(); buzz(5); }, 'aria-label': 'All day' });
   times();
@@ -211,9 +226,10 @@ function editEvent(ev, start, saved, back) {
     h('div.group', null,
       h('label.line', null, h('span', null, 'All day'), all),
       h('div.line.whenline', null, h('span', null, 'Starts'), pills[0], pills[1]),
-      ends, addEnd),
-    more, extra, save),
-  { focus: fresh ? title.input : null, back });
+      ends, addEnd, lasts),
+    more, extra, save,
+    !fresh && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
+  { focus: fresh && !v.t ? title.input : null, back });
 }
 
 /* ---------- Welcome ---------- */
@@ -322,7 +338,7 @@ S.onChange(({ touched, error }) => {
 
 if (S.me().ready) open(); else welcome();
 Backup.welcomeBack();
-if (S.me().ready) { Notify.refresh(); setTimeout(Notify.askAgain, 1200); }
+if (S.me().ready) { Weather.follow(); Notify.refresh(); setTimeout(Notify.askAgain, 1200); }
 
 // A tapped notification opens what it is about, once it has reached this phone.
 let going = '';
@@ -347,6 +363,7 @@ S.start();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.me().ready) return;
   Notify.refresh();
+  Weather.follow();
   if (Cal.refreshDay()) { if (!sheetOpen()) Cal.finishSlide(); open(); }
 });
 

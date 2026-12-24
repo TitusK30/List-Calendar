@@ -7,6 +7,7 @@ import * as P from './photos.js';
 import * as Dinners from './dinners.js';
 import * as Cats from './cats.js';
 import * as Todos from './todos.js';
+import * as Weather from './weather.js';
 import { $, h, icon, sheet, closeSheet, drag, carry, toast, swipeRow, closeRow, rows, animate, buzz, seg } from './ui.js';
 import { cats, colorVar, colorName, dayLabel, removeWithUndo, isLit } from './common.js';
 
@@ -22,6 +23,8 @@ const keep = () => localStorage.setItem(KEY, JSON.stringify(look));
 const isMonth = () => look.mode === 'month' || look.mode === 'dots';
 
 const events = () => S.all('e').filter((e) => e.s && !look.hide.includes(e.c));
+const dueOn = (d) => Todos.due(d).filter((k) => !look.hide.includes(k.c));
+const taskColor = (k) => (k.c ? colorVar(k.c) : 'var(--dim)');
 // A plan just saved in a hidden color would seem to vanish, so its color comes back.
 export function reveal(c) {
   if (look.hide.includes(c)) { look.hide = look.hide.filter((x) => x !== c); keep(); }
@@ -50,25 +53,28 @@ export function title() {
 const cells = (d) => D.monthCells(D.year(d), D.month(d));
 const dayName = (d, n) => `${D.fmt(d, LONG)}${n ? `, ${n} planned` : ''}`;
 function dotsPanel(at, evs) {
-  const now = D.today();
-  return h('div.month', null, cells(at).map((d) => {
-    if (!d) return h('span');
+  const now = D.today(), all = cells(at), week = weekOf(now), first = all.find((d) => d && weekOf(d) === week);
+  // The band behind this week spans only the days that belong to the month.
+  const from = all.indexOf(first), last = all.findLastIndex((d) => d && weekOf(d) === week);
+  return h('div.month', null, first && h('i.band', { style: `grid-row:${Math.floor(from / 7) + 1};grid-column:${from % 7 + 1}/${last % 7 + 2}` }), all.map((d, i) => {
+    if (!d) return null;
     const list = D.eventsOn(evs, d);
     const colors = [...new Set(list.map((o) => o.ev.c))].slice(0, 4);
-    return h(`button.day${d === now ? '.now' : ''}${d === day ? '.on' : ''}`, { 'data-d': d, 'aria-label': dayName(d, list.length) },
+    return h(`button.day${d === now ? '.now' : ''}${d === day ? '.on' : ''}`, { 'data-d': d, 'aria-label': dayName(d, list.length), style: `grid-row:${Math.floor(i / 7) + 1};grid-column:${i % 7 + 1}` },
       h('b', null, String(D.dom(d))), h('span.dots', null, colors.map((c) => h('i', { '--c': colorVar(c) }))));
   }));
 }
 
 /* ---------- Month with words ---------- */
-const LINE = 18, HEAD = 27; // px for one plan, and for the date above them
+const LINE = 19, HEAD = 28; // px for one plan, and for the date above them
 // Lays one week out in lines, so a trip runs straight across its days.
 function lanes(evs, from) {
   const open = new Map(), segs = [], perDay = [];
   for (let i = 0; i < 7; i++) {
     const list = D.eventsOn(evs, D.add(from, i));
-    perDay.push(list.length);
-    for (const o of list) {
+    const tasks = dueOn(D.add(from, i));
+    perDay.push(list.length + tasks.length);
+    for (const o of [...list, ...tasks.map((k) => ({ ev: k, task: true, start: k.s, n: 0 }))]) {
       const key = `${o.ev.id}@${o.start}`, s = open.get(key);
       if (s && s.to === i - 1) s.to = i;
       else { const n = { o, from: i, to: i }; open.set(key, n); segs.push(n); }
@@ -88,10 +94,10 @@ function lanes(evs, from) {
 // Long names on one day take a second line wherever that day has room for it.
 const pen = document.createElement('canvas').getContext('2d');
 function roomy(segs, perDay, fit, wide) {
-  pen.font = `550 11.5px ${getComputedStyle(document.body).fontFamily}`;
+  pen.font = `600 11.5px ${getComputedStyle(document.body).fontFamily}`;
   const left = perDay.map((n) => fit - n);
   for (const s of segs) {
-    s.tall = s.from === s.to && s.o.ev.t.includes(' ') && left[s.from] > 0 && pen.measureText(s.o.ev.t).width > wide - 10;
+    s.tall = s.from === s.to && !s.o.task && s.o.ev.t.includes(' ') && left[s.from] > 0 && pen.measureText(s.o.ev.t).width > wide - 10;
     if (s.tall) left[s.from]--;
   }
   const taken = [];
@@ -107,31 +113,31 @@ function roomy(segs, perDay, fit, wide) {
 }
 function monthPanel(at, evs) {
   const first = weekOf(monthOf(at)), weeks = Math.ceil(cells(at).length / 7), now = D.today(), m = D.month(at);
-  const pager = $('#pager'), high = (pager.clientHeight || 520) / weeks, fit = Math.max(1, Math.floor((high - HEAD - 2) / LINE));
+  const week = weekOf(now), pager = $('#pager'), high = (pager.clientHeight || 520) / weeks, fit = Math.max(1, Math.floor((high - HEAD - 2) / LINE));
   return h('div.grid', null, Array.from({ length: weeks }, (_, w) => {
     const from = D.add(first, w * 7), { segs, perDay } = lanes(evs, from);
     roomy(segs, perDay, fit, (pager.clientWidth || 390) / 7);
     const shown = segs.filter((s) => s.row < fit);
-    return h('div.wk', null,
+    return h(`div.wk${from === week ? '.this' : ''}`, null,
       perDay.map((n, i) => {
         const d = D.add(from, i), more = n - shown.filter((s) => s.from <= i && s.to >= i).length;
-        return h(`button.cell${d === now ? '.now' : d < now ? '.past' : ''}${D.month(d) === m ? '' : '.out'}`, { 'data-d': d, 'aria-label': dayName(d, n), style: `grid-column:${i + 1}` },
+        return h(`button.cell${d === now ? '.now' : d < now ? '.past' : ''}${D.month(d) === m ? '' : '.out'}${opened && d === day1 ? '.picked' : ''}`, { 'data-d': d, 'aria-label': dayName(d, n), style: `grid-column:${i + 1}` },
           h('b', null, String(D.dom(d))), more > 0 && h('small', null, `+${more}`));
       }),
-      shown.map((s) => h(`span.chipev${s.tall ? '.tall' : ''}${s.o.n ? '.cont' : ''}${D.add(from, s.to) < now ? '.past' : ''}${isLit(s.o.ev.id) ? '.glow' : ''}`, {
-        'aria-hidden': 'true', 'data-id': s.o.ev.id, style: `grid-column:${s.from + 1}/${s.to + 2};grid-row:${s.row + 2}/span ${s.tall ? 2 : 1}`, '--c': colorVar(s.o.ev.c) }, h('span', null, s.o.ev.t))));
+      shown.map((s) => h(`span.chipev${s.tall ? '.tall' : ''}${s.o.n ? '.cont' : ''}${s.o.task ? '.todo' : ''}${D.month(D.add(from, s.to)) !== m && D.month(D.add(from, s.from)) !== m ? '.out' : ''}${D.add(from, s.to) < now ? '.past' : ''}${isLit(s.o.ev.id) ? '.glow' : ''}`, {
+        'aria-hidden': 'true', 'data-id': s.o.ev.id, style: `grid-column:${s.from + 1}/${s.to + 2};grid-row:${s.row + 2}/span ${s.tall ? 2 : 1}`, '--c': s.o.task ? taskColor(s.o.ev) : colorVar(s.o.ev.c) }, h('span', null, s.o.ev.t))));
   }));
 }
 
 /* ---------- Week ---------- */
 const clock = ({ ev, n, span }) => (ev.a || (n > 0 && n < span) ? '' : n === 0 ? D.short(ev.st) : `until ${D.short(ev.et)}`);
-const taskLine = (k) => h('button.wmeal.wtask', { '--c': k.c ? colorVar(k.c) : 'var(--dim)', onclick: () => Todos.edit(S.get(k.id)) }, h('i'), h('span', null, k.t), k.st && h('small', null, D.short(k.st)));
+const taskLine = (k) => h('button.wmeal.wtask', { '--c': taskColor(k), 'data-id': k.id, onclick: () => Todos.edit(S.get(k.id)) }, h('i'), h('span', null, k.t), k.st && h('small', null, D.short(k.st)));
 function weekPanel(at, evs) {
   const from = weekOf(at), now = D.today();
   return h('div.weekview.scroll', null, Array.from({ length: 7 }, (_, i) => {
-    const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d), tasks = Todos.due(d);
+    const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d), tasks = dueOn(d);
     return h(`div.wday${d === now ? '.now' : d < now ? '.past' : ''}`, { 'data-d': d },
-      h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: (e) => { day = d; setMode('day', e.currentTarget); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d)))),
+      h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: (e) => { day = d; setMode('day', e.currentTarget); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d))), Weather.small(d)),
       h('div.wlist', null,
         list.map((o) => h(`button.wev${isLit(o.ev.id) ? '.glow' : ''}`, { '--c': colorVar(o.ev.c), 'data-id': o.ev.id, onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, clock(o)))),
         tasks.map(taskLine),
@@ -153,8 +159,9 @@ function weekStrip(at, evs, onpick) {
       h('span.dots', null, [...new Set(any.map((o) => o.ev.c))].slice(0, 4).map((c) => h('i', { '--c': colorVar(c) }))));
   }));
 }
+const skyLine = (d) => { const c = Weather.card(d); return c && h('div.skyline', null, c); };
 function dayPanel(at, evs) {
-  const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at), tasks = Todos.due(at);
+  const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at), tasks = dueOn(at);
   const whole = list.filter((o) => o.ev.a || (o.n > 0 && o.n < o.span)), timed = list.filter((o) => !whole.includes(o));
   const blocks = timed.map((o) => {
     const a = o.n > 0 ? 0 : mins(o.ev.st), b = o.n < o.span ? 1440 : mins(o.ev.et || o.ev.st);
@@ -182,14 +189,14 @@ function dayPanel(at, evs) {
     style: `top:${b.a / 60 * HOUR + 1}px;height:${(b.b - b.a) / 60 * HOUR - 2}px;left:calc(60px + (100% - 60px) * ${b.col / b.cols});width:calc((100% - 60px) / ${b.cols} - 4px)`,
     '--c': colorVar(b.o.ev.c), 'data-id': b.o.ev.id, onclick: () => planCard(b.o),
   }, h('strong', null, b.o.ev.t), h('small', null, when(b.o)))),
-  at === now && h('i.nowline', { style: `top:${nowMins() / 60 * HOUR}px` }));
-  const view = h('div.dayview', null, weekStrip(at, evs),
+  at === now && h('i.nowline', { style: `top:${nowMins() / 60 * HOUR}px` }, h('b', null, D.time(hhmm(nowMins())).replace(/\s?[AP]M$/i, ''))));
+  const view = h('div.dayview', null, weekStrip(at, evs), skyLine(at),
     (whole.length > 0 || meal || tasks.length > 0) && h('div.whole', null,
       whole.map((o) => h('button.wev', { '--c': colorVar(o.ev.c), onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, when(o)))),
       tasks.map(taskLine),
       meal && h('button.wmeal', { onclick: () => Dinners.edit(at) }, icon('fork'), h('span', null, meal.t))),
     h('div.scroll.hours', null, board));
-  view.start = blocks.length ? Math.min(blocks[0].a, at === now ? nowMins() : 1440) : at === now ? nowMins() : 8 * 60;
+  view.start = blocks.length ? Math.max(Math.min(blocks[0].a, at === now ? nowMins() : 1440), at === now ? nowMins() - 2 * 60 : 0) : at === now ? nowMins() : 8 * 60;
   return view;
 }
 const nowMins = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
@@ -201,7 +208,7 @@ function showToday(smooth = true) {
   if (r.top < v.top || r.bottom > v.bottom - 110) view.scrollTo({ top: view.scrollTop + r.top - v.top - 8, behavior: smooth ? 'smooth' : 'auto' });
 }
 const aim = (view) => {
-  if (view.matches('.weekview')) { const row = $('.now', view); if (row) view.scrollTop = Math.max(0, row.offsetTop - view.offsetTop - 80); }
+  if (view.matches('.weekview')) { const row = $('.now', view); if (row) view.scrollTop = row.offsetTop + row.offsetHeight > view.offsetTop + view.clientHeight - 110 ? row.offsetTop - view.offsetTop : 0; }
   const s = $('.hours', view); if (s) s.scrollTop = Math.max(0, (view.start - 50) / 60 * HOUR); };
 
 /* ---------- Pages side by side ---------- */
@@ -291,6 +298,9 @@ function bar() {
     flip.replaceChildren(icon(dots ? 'words' : 'dots'));
     flip.setAttribute('aria-label', dots ? 'Write plans on each day' : 'Show dots with plans below');
   }
+  // This week's column of today stands out in the names of the days.
+  const names = $('.dow').children, there = isMonth() ? monthOf(day) === monthOf(D.today()) : weekOf(day) === weekOf(D.today());
+  for (let i = 0; i < 7; i++) names[i].classList.toggle('now', there && (D.weekday(D.today()) - D.firstWeekday + 7) % 7 === i);
   // One quiet line: a filter that is on, or else the nearest countdown.
   const line = $('#calline'), on = cats().filter(({ c }) => !look.hide.includes(c));
   const next = look.mode === 'month' || look.mode === 'week' ? countdowns(events())[0] : null;
@@ -335,7 +345,8 @@ export function options() {
   } }, h('i'), h('span', null, colorName(c)))));
   sheet('Calendar', [
     h('div.views', { role: 'radiogroup', 'aria-label': 'View' }, views.map(([k, name, ic]) => h('button', { role: 'radio', 'aria-checked': String(k === look.mode), onclick: () => { closeSheet(); setMode(k); } }, icon(ic), name))),
-    months, h('div.gothead', null, h('h3', null, 'Show'), h('button.pill', { onclick: () => Cats.manage(options) }, 'Edit categories')), chips]);
+    months, h('div.gothead', null, h('h3', null, 'Show'), h('button.pill', { onclick: () => Cats.manage(options) }, 'Edit categories')), chips,
+    h('div.group', null, h('button.line', { onclick: () => Weather.page(options) }, h('span', null, 'Weather'), h('span.val', null, Weather.label()), h('span.go2', null, icon('next'))))]);
 }
 
 /* ---------- Plans as rows ---------- */
@@ -402,6 +413,7 @@ function agenda(still) {
   Todos.fill($('#daytasks'), day, still);
   $('#dayempty').hidden = !!list.length || !!Todos.due(day).length;
   mealLine($('#daymeal'), day);
+  $('#daysky').replaceChildren(...[Weather.card(day)].filter(Boolean));
 
   const seen = new Set(list.map((o) => o.ev.id));
   // Countdowns sit with today, where they get seen, and stay out of the way elsewhere.
@@ -422,24 +434,35 @@ function agenda(still) {
   $('#soonname').hidden = !soon.length;
 }
 
+// The week that holds the year's first Thursday is week 1.
+function weekNumber(d) {
+  const thursday = D.add(weekOf(d), (4 - D.firstWeekday + 7) % 7);
+  return Math.floor(D.diff(D.make(D.year(thursday), 0, 1), thursday) / 7) + 1;
+}
+const mark = (d) => { for (const c of document.querySelectorAll('#track .cell')) c.classList.toggle('picked', c.dataset.d === d); };
+
 // Tapping a day in the written month opens that day.
 let opened = null, day1 = '';
 function daySheet(d) {
   day1 = d;
-  const far = D.diff(D.today(), d), list = h('div.rows'), todo = h('div.rows'), none = h('div.calm', null, icon('cal'), h('p', null, far < 0 ? 'Nothing was planned.' : 'Nothing planned yet.')), meal = h('button.mealline');
-  const strip = h('div.hop');
+  const far = D.diff(D.today(), d), sky = h('div.sky'), list = h('div.rows'), todo = h('div.rows'), none = h('div.calm', null, h('p', null, far < 0 ? 'Nothing was planned.' : 'A free day. Nothing planned yet.')), meal = h('button.mealline');
+  const strip = h('div.hop'), to = (n) => { buzz(5); daySheet(D.add(d, n)); animate($('.hop'), [{ opacity: 0, transform: `translateX(${n > 0 ? 40 : -40}px)` }, { opacity: 1, transform: 'none' }], 340); };
+  drag(strip, { move: ({ dx }) => { strip.style.transform = `translateX(${dx * .5}px)`; }, end: ({ dx, vx }) => { strip.style.transform = ''; if (Math.abs(dx) > 60 || Math.abs(vx) > .35) to(dx < 0 ? 7 : -7); } });
+  const away = far === 0 ? 'Today' : far === 1 ? 'Tomorrow' : far === -1 ? 'Yesterday' : far > 0 ? `In ${far} days` : `${-far} days ago`;
   const mine = (still) => {
     const evs = events(), now = D.eventsOn(evs, d);
     strip.replaceChildren(weekStrip(d, evs, (to) => { if (to !== d) { buzz(5); daySheet(to); } }));
     rows(list, now.map((o) => ({ key: `${o.ev.id}@${d}`, o })), eventRow, still);
     Todos.fill(todo, d, still);
+    sky.replaceChildren(...[Weather.card(d, () => daySheet(d))].filter(Boolean));
     none.hidden = !!now.length || !!Todos.due(d).length || !!Dinners.dinner(d);
     mealLine(meal, d);
   };
-  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [strip, meal, list, todo, none,
-    h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }, null, () => daySheet(d)) }, 'Add a plan'),
-    h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See it by the hour')], { closed: () => { if (opened === mine) opened = null; } });
+  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [h('p.away', null, `${away} · Week ${weekNumber(d)}`), strip, sky, meal, list, todo, none,
+    h('div.twobtn.wide', null, h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }, null, () => daySheet(d)) }, 'Add a plan'), h('button.plain.soft', { onclick: () => Todos.edit(null, { s: d }) }, 'Add a to-do')),
+    h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See it by the hour')], { closed: () => { if (opened === mine) { opened = null; mark(''); } } });
   opened = mine;
+  mark(d);
   opened(true);
 }
 
@@ -454,15 +477,20 @@ function planCard(o, from) {
   const away = o.start <= now && end >= now ? 'Today' : left && start === o.start ? (left === 1 ? 'Tomorrow' : `In ${left} days`) : '';
   const long = (d) => D.fmt(d, { ...LONG, ...(D.year(d) !== D.year(now) && { year: 'numeric' }) });
   sheet(ev.t, [
-    h('div.tag', { '--c': colorVar(ev.c) }, h('i'), colorName(ev.c)),
-    h('div.facts', { '--c': colorVar(ev.c) },
-      fact('cal', o.span ? `${D.fmt(o.start, { weekday: 'short', month: 'short', day: 'numeric' })} – ${D.fmt(end, { weekday: 'short', month: 'short', day: 'numeric' })}` : long(o.start), away),
-      fact('hours', ev.a ? 'All day' : D.range(ev.st, ev.et)),
+    h('div.leafrow', { '--c': colorVar(ev.c) },
+      h('div.leaf', { 'aria-hidden': 'true' }, h('small', null, D.fmt(o.start, { month: 'short' })), h('b', null, String(D.dom(o.start)))),
+      h('div', null, h('strong', null, o.span ? `${D.fmt(o.start, { weekday: 'short', month: 'short', day: 'numeric' })} – ${D.fmt(end, { weekday: 'short', month: 'short', day: 'numeric' })}` : long(o.start)),
+        h('span', null, ev.a ? 'All day' : D.range(ev.st, ev.et)),
+        h('small', null, h('i'), [colorName(ev.c), away].filter(Boolean).join(' · ')))),
+    end >= now && Weather.on(o.start) && Weather.card(o.start, () => planCard(o, from)),
+    (ev.r || ev.n) && h('div.facts', { '--c': colorVar(ev.c) },
       ev.r && fact('again', REPEAT[ev.r]),
       ev.n && fact('note', ev.n)),
     photos.length > 0 && h(`div.shots${photos.length > 1 ? '.many' : ''}`, null, photos.map((id) => h('button', { 'aria-label': 'View photo', onclick: () => hooks.photo(id) }, P.show(h('img', { alt: '' }), id)))),
     h('button.main', { onclick: () => hooks.edit(S.get(ev.id), null, null, () => planCard(o, from)) }, 'Edit'),
-    h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete'),
+    h('div.twobtn', null,
+      h('button.plain.soft', { onclick: () => { const { id, del, cd, ...same } = S.get(ev.id); hooks.edit(null, same, null, () => planCard(o, from)); } }, 'Make a copy'),
+      h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
   ], { back });
 }
 
@@ -482,7 +510,7 @@ function save(ev, change, text) {
 const moving = {
   grab(target, x, y) {
     const cell = under({ month: '.cell', dots: '.day', week: '.wday', day: '.none' }[look.mode], x, y);
-    const el = look.mode === 'dots' ? null : under(look.mode === 'month' ? '.chipev' : look.mode === 'week' ? '.wev' : '.block', x, y);
+    const el = look.mode === 'dots' ? null : under(look.mode === 'month' ? '.chipev' : look.mode === 'week' ? ':is(.wev, .wtask)' : '.block', x, y);
     if (!el) {
       const d = cell?.dataset.d;
       if (d) hooks.edit(null, { s: d, e: d });
@@ -496,7 +524,7 @@ const moving = {
       const a = mins(ev.st), long = Math.max(0, mins(ev.et || ev.st) - a);
       return { ev, a, long, to: a };
     }
-    const ghost = h('div.ghost', { '--c': colorVar(ev.c) }, ev.t);
+    const ghost = h('div.ghost', { '--c': ev.id[0] === 'k' ? taskColor(ev) : colorVar(ev.c) }, ev.t);
     document.body.append(ghost);
     const load = { ev, ghost, from: cell.dataset.d, to: cell.dataset.d };
     moving.move(load, { x, y });
@@ -526,7 +554,7 @@ const moving = {
       const a = animate(l.ghost, [{ opacity: 1 }, { opacity: 0, scale: .8 }], 180);
       a.onfinish = a.oncancel = () => l.ghost.remove();
       const n = at ? D.diff(l.from, l.to) : 0;
-      if (n) save(l.ev, { s: D.add(l.ev.s, n), e: D.add(l.ev.e || l.ev.s, n) }, `Moved to ${dayLabel(D.add(l.ev.s, n))}`);
+      if (n) save(l.ev, { s: D.add(l.ev.s, n), ...(l.ev.id[0] === 'e' && { e: D.add(l.ev.e || l.ev.s, n) }) }, `Moved to ${dayLabel(D.add(l.ev.s, n))}`);
     } else if (at && l.to !== l.a) save(l.ev, { st: hhmm(l.to), et: hhmm(l.to + l.long) }, `Moved to ${D.short(hhmm(l.to))}`);
     else panels();
   },
@@ -550,6 +578,7 @@ export function refreshDay() {
 
 export function setup(given) {
   hooks = given;
+  Weather.setup(() => { if (!$('#app').hidden) render(true); });
   $('.dow').append(...Array.from({ length: 7 }, (_, i) => h('span', null, D.fmt(D.add('2023-01-01', i + D.firstWeekday), { weekday: 'short' }))));
   modes = seg([['day', 'Day'], ['week', 'Week'], ['month', 'Month']], 'month', (k) => {
     // From this month, week and day open on today.

@@ -4,6 +4,7 @@ import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
 import * as Cats from './cats.js';
+import * as Backup from './backup.js';
 import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, nameOf } from './looks.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popup, closePopup, popupOpen, swipeRow, animate, buzz, seg } from './ui.js';
 import { COLORS, colorVar, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
@@ -34,7 +35,8 @@ export function people() {
       line('photo', 'Memories', '', memories)),
     h('div.group.icons', null,
       line('palette', 'Colors', nameOf(current()), looks),
-      line('phones', 'Names and phones', '', phones)),
+      line('phones', 'Names and phones', '', phones),
+      line('safe', 'Backup', '', () => Backup.page(people))),
   ]);
 }
 

@@ -64,11 +64,12 @@ async function fetchPhoto(id) {
   const local = await idb('photos', 'readonly', (o) => o.get(id)).catch(() => null);
   if (local) return keep(id, local);
   const { data } = await S.api('/photo/get', { id });
-  const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+  const blob = fromBase64(data);
   await idb('photos', 'readwrite', (o) => o.put(blob, id)).catch(() => {});
   return keep(id, blob);
 }
 
+const fromBase64 = (data) => new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
 const base64 = (blob) => new Promise((ok, no) => {
   const r = new FileReader();
   r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1));
@@ -95,6 +96,15 @@ export async function requeue() {
   for (const id of await idb('photos', 'readonly', (o) => o.getAllKeys())) await idb('queue', 'readwrite', (o) => o.put(1, id));
   return flush();
 }
+/* For backups: photos as text */
+export const waiting = () => idb('queue', 'readonly', (o) => o.getAllKeys());
+export async function read(id) {
+  await url(id);
+  return base64(await idb('photos', 'readonly', (o) => o.get(id)));
+}
+export const write = (id, data) => idb('photos', 'readwrite', (o) => o.put(fromBase64(data), id));
+export const queueUp = (ids) => idb('queue', 'readwrite', (o) => { for (const id of ids) o.put(1, id); });
+
 export async function clear() {
   await idb('photos', 'readwrite', (o) => o.clear()).catch(() => {});
   await idb('queue', 'readwrite', (o) => o.clear()).catch(() => {});

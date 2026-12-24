@@ -19,12 +19,12 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 
 ## Where things live
 
-- **Calendar:** plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
+- **Calendar:** day, week and month views, plus a month with dots (`js/calendar.js`). Plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
 - **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
-- **Lists:** the buy list with its usuals and aisles (`js/aisles.js` holds the word list), plus any extra lists (`js/lists.js`).
+- **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list unless it is split by your own stores or by aisle (`js/aisles.js` holds the word list). Items can be marked urgent.
 - **The faces in the corner:** love notes, date night jar, memories, colors, linking (`js/us.js`).
 
-Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `d` dinner, `u` what we know about an item by name, `l` love note, `j` date idea, `c` color name, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.
+Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `s` store, `d` dinner, `u` what we know about an item by name, `l` love note, `j` date idea, `c` color name, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.
 
 ## Releasing
 

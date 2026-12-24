@@ -3,7 +3,7 @@
 import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
-import { LOOKS, MODES, current, apply } from './looks.js';
+import { THEMES, BACKGROUNDS, ACCENTS, current, apply, tokens, eventColors, nameOf } from './looks.js';
 import { $, h, icon, field, toast, sheet, closeSheet, sheetOpen, popup, closePopup, popupOpen, swipeRow, animate, buzz, seg } from './ui.js';
 import { COLORS, colorVar, colorName, initial, count, dayLabel, dayOf, removeWithUndo } from './common.js';
 
@@ -32,7 +32,7 @@ export function people() {
       line('jar', 'Date night jar', ideas ? String(ideas) : '', dateJar),
       line('photo', 'Memories', '', memories)),
     h('div.group.icons', null,
-      line('palette', 'Colors', LOOKS.find(([k]) => k === current().look)?.[1], looks),
+      line('palette', 'Colors', nameOf(current()), looks),
       line('phones', 'Names and phones', '', phones)),
   ]);
 }
@@ -237,29 +237,62 @@ export function whatsNew() {
   const list = S.news().filter((n) => label(n.id));
   const where = (id) => ({ e: 'Calendar', i: 'Buy list', t: S.get(S.get(id)?.l)?.name || 'Lists', d: 'Dinners', g: 'Lists', j: 'Date night jar' }[id[0]]);
   sheet(`New from ${partnerName()}`, h('div.group', null, list.map((n) =>
-    h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
+    h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : n.what === 'urgent' ? `Marked ${label(n.id)} urgent` : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
   { closed: S.clearNews });
 }
 
 /* ---------- Colors ---------- */
 function looks() {
-  const now = current();
-  const box = h('div.swatches.looks', { role: 'radiogroup', 'aria-label': 'Color theme' }, LOOKS.map(([k, name, c]) => h('button', { role: 'radio', '--c': c, 'aria-checked': String(k === now.look), onclick: (e) => {
-    apply({ look: k });
-    buzz(5);
-    for (const b of box.children) b.setAttribute('aria-checked', String(b === e.currentTarget));
-  } }, h('i'), h('span', null, name))));
-  sheet('Colors', [
-    h('p', null, 'This changes only your phone.'), box,
-    seg(MODES, now.mode, (mode) => apply({ mode }), 'Light or dark'),
-    h('h3', null, 'Calendar color names, for both of you'),
-    h('div.group', null, COLORS.map(([c]) => {
-      const f = field({ value: colorName(c), 'aria-label': `${c} name`, maxLength: 20, enterkeyhint: 'done' }, '.line.label');
-      f.wrap.prepend(h('i', { '--c': colorVar(c) }));
-      f.input.addEventListener('change', () => S.set(`c_${c}`, { name: f.input.value.trim() }));
-      f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.input.blur(); });
-      return f.wrap;
-    }))]);
+  const themes = h('div.themes', { role: 'radiogroup', 'aria-label': 'Theme' }), own = h('div.stack'), kinds = h('div.group');
+  const auto = h('input.switch', { type: 'checkbox', role: 'switch', checked: current().auto, 'aria-label': 'Go dark when my phone does', onchange: () => { apply({ auto: auto.checked }); draw(); } });
+  // Choosing a color means wanting to see it now, so it switches off going dark.
+  const choose = (change) => { apply({ auto: false, ...change }); auto.checked = current().auto; buzz(5); draw(); };
+
+  // A color well: the round swatch opens the phone's own color picker.
+  const well = (value, name, fn) => {
+    const input = h('input', { type: 'color', value, 'aria-label': name });
+    const box = h('label.well', { '--c': value }, input);
+    input.addEventListener('input', () => { box.style.setProperty('--c', input.value); fn(input.value); });
+    return box;
+  };
+  const strip = (title, list, value, key) => {
+    const known = list.includes(value);
+    const live = (c) => { apply({ auto: false, id: 'own', [key]: c }); auto.checked = false; };
+    const mix = well(value, `${title}, any color`, live);
+    mix.classList.add('any');
+    mix.classList.toggle('on', !known);
+    mix.firstChild.addEventListener('change', () => draw());
+    return h('div', null, h('h3', null, title), h('div.strip.wells', { role: 'radiogroup', 'aria-label': title }, mix,
+      list.map((c) => h('button.dot', { role: 'radio', '--c': c, 'aria-label': `${title} ${c}`, 'aria-checked': String(c === value), onclick: () => choose({ id: 'own', [key]: c }) }))));
+  };
+  function draw() {
+    const now = current(), at = own.querySelectorAll('.wells'), scrolled = [...at].map((x) => x.scrollLeft);
+    themes.replaceChildren(...THEMES.map((t) => {
+      const { vars } = tokens(t);
+      return h('button', { role: 'radio', 'aria-checked': String(t.id === now.id), onclick: () => choose({ id: t.id, bg: t.bg, accent: t.accent, cats: {} }) },
+        h('span.mini', { style: `background:${vars.bg};color:${vars.ink}` }, h('b', null, 'Aa'),
+          h('i', { style: `background:${vars.accent}` }), h('u', { style: `background:${vars.card}` }, ['sky', 'amber', 'coral', 'violet'].map((k) => h('s', { style: `background:${vars[k]}` })))),
+        t.name);
+    }));
+    own.replaceChildren(strip('Background', BACKGROUNDS, now.bg, 'bg'), strip('Buttons', ACCENTS, now.accent, 'accent'));
+    own.querySelectorAll('.wells').forEach((x, i) => { x.scrollLeft = scrolled[i] || 0; });
+    const shown = eventColors(now);
+    reset.hidden = !Object.keys(now.cats).length;
+    kinds.querySelectorAll('.well').forEach((w, i) => { const c = shown[COLORS[i][0]]; w.style.setProperty('--c', c); w.firstChild.value = c; });
+  }
+  const reset = h('button.plain', { onclick: () => choose({ cats: {}, auto: current().auto }) }, 'Use the theme’s event colors');
+  kinds.append(...COLORS.map(([c]) => {
+    const f = field({ value: colorName(c), 'aria-label': `Name for ${colorName(c)}`, maxLength: 20, enterkeyhint: 'done' }, '.line.label');
+    f.wrap.prepend(well('#888888', `Color for ${colorName(c)}`, (v) => { apply({ cats: { ...current().cats, [c]: v } }); reset.hidden = false; }));
+    f.input.addEventListener('change', () => S.set(`c_${c}`, { name: f.input.value.trim() }));
+    f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.input.blur(); });
+    return f.wrap;
+  }));
+  draw();
+  sheet('Colors', [themes, h('h3.gap', null, 'Make your own'), own,
+    h('div.group', null, h('label.line', null, h('span', null, 'Go dark when my phone does'), auto)),
+    h('h3', null, 'Event colors'), kinds, reset,
+    h('p.hint', null, 'Colors change only this phone. Event names change for both of you.')]);
 }
 
 /* ---------- Linking ---------- */

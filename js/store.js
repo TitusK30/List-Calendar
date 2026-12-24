@@ -188,6 +188,7 @@ function note(id, { isNew, keys }) {
   const what = keys.del === 1 ? 'removed'
     : isNew || keys.del === 0 ? 'added'
     : keys.got === 1 ? 'got'
+    : keys.u === 1 ? 'urgent'
     : ['t', 'name', 's', 'e', 'st', 'et', 'a', 'r', 'c', 'n', 'ph', 'g', 'got'].some((k) => k in keys) ? 'changed' : '';
   if (!what) return;
   s.news = s.news.filter((n) => n.id !== id);

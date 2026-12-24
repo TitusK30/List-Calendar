@@ -65,6 +65,9 @@ function editEvent(ev, start, saved, back) {
   const fresh = !ev;
   const soonHour = `${String(Math.min(20, Math.max(8, new Date().getHours() + 1))).padStart(2, '0')}:00`;
   const v = { t: '', c: 'green', s: Cal.selected(), e: Cal.selected(), a: 1, st: soonHour, et: '', r: '', n: '', cd: 0, ph: '', ...start, ...ev };
+  // A plan with no end is kept as ending the moment it starts.
+  let open = !fresh && !v.a && (v.e || v.s) === v.s && (!v.et || v.et === v.st);
+  if (open) v.et = '';
   v.et ||= `${String(Math.min(23, +v.st.slice(0, 2) + 1)).padStart(2, '0')}:${v.st.slice(3)}`;
 
   const title = field({ placeholder: fresh ? 'Dinner with Mom Friday at 6' : 'What’s happening?', 'aria-label': 'Title', value: v.t, maxLength: 200, enterkeyhint: 'done' });
@@ -93,7 +96,7 @@ function editEvent(ev, start, saved, back) {
     show();
     return Object.assign(h('label.datepill', null, text, input), { show });
   };
-  const readDay = (d) => (d === D.today() ? 'Today' : d === D.add(D.today(), 1) ? 'Tomorrow' : D.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', ...(D.year(d) !== D.year(D.today()) && { year: 'numeric' }) }));
+  const readDay = (d) => (d === D.today() ? 'Today' : d === D.add(D.today(), 1) ? 'Tomorrow' : D.fmt(d, { month: 'short', day: 'numeric', ...(D.year(d) === D.year(D.today()) ? { weekday: 'short' } : { year: 'numeric' }) }));
   const pills = [pretty(sd, readDay), pretty(st, D.short), pretty(ed, readDay), pretty(et, D.short)];
   const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
@@ -113,7 +116,22 @@ function editEvent(ev, start, saved, back) {
     refresh();
   });
   const refresh = () => pills.forEach((p) => p.show());
-  const times = () => { pills[1].hidden = pills[3].hidden = all.checked; };
+  const noEnd = h('button.round.small', { 'aria-label': 'Remove the end time', onclick: () => { open = true; times(); buzz(5); } }, icon('x'));
+  const ends = h('div.line.whenline', null, h('span', null, 'Ends'), pills[2], pills[3], noEnd);
+  const addEnd = h('button.line.addend', { onclick: () => {
+    open = false;
+    ed.value = sd.value;
+    et.value = hm(Math.min(1439, mins(st.value) + 60));
+    refresh();
+    times();
+    buzz(5);
+    animate(ends, [{ opacity: 0 }, { opacity: 1 }], 260);
+  } }, h('span', null, 'Add an end time'), icon('plus'));
+  const times = () => {
+    pills[1].hidden = pills[3].hidden = noEnd.hidden = all.checked;
+    ends.hidden = open && !all.checked;
+    addEnd.hidden = !ends.hidden;
+  };
   const all = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.a, onchange: () => { times(); buzz(5); }, 'aria-label': 'All day' });
   times();
 
@@ -126,6 +144,7 @@ function editEvent(ev, start, saved, back) {
   const fill = (p) => {
     v.s = sd.value = p.s; ed.value = p.e;
     all.checked = !!p.a;
+    open = false;
     if (!p.a) { v.st = st.value = p.st; et.value = p.et; }
     v.r = p.r; repeat.pick(p.r);
     times();
@@ -173,8 +192,8 @@ function editEvent(ev, start, saved, back) {
     e.preventDefault();
     const t = (said?.title || title.input.value).trim();
     if (!t || busy) return;
-    const s = sd.value || v.s, end = ed.value && ed.value > s ? ed.value : s;
-    let stop = et.value || st.value;
+    const none = open && !all.checked, s = sd.value || v.s, end = !none && ed.value > s ? ed.value : s;
+    let stop = (!none && et.value) || st.value;
     if (end === s && stop < st.value) stop = st.value;
     const id = ev?.id || S.newId('e');
     closeSheet();
@@ -200,8 +219,8 @@ function editEvent(ev, start, saved, back) {
     title.wrap, heard, swatches,
     h('div.group', null,
       h('label.line', null, h('span', null, 'All day'), all),
-      h('div.line', null, h('span', null, 'Starts'), pills[0], pills[1]),
-      h('div.line', null, h('span', null, 'Ends'), pills[2], pills[3])),
+      h('div.line.whenline', null, h('span', null, 'Starts'), pills[0], pills[1]),
+      ends, addEnd),
     more, extra, save),
   { focus: fresh ? title.input : null, back });
 }

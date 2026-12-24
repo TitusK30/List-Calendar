@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="icons/180.png">
 <script>
   // Colors are set before the first paint, so the page never flashes.
-  try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); if (v.css && (v.night === null || v.night === matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.style.cssText = v.css; } catch {}
+  try { const v = JSON.parse(localStorage.getItem('ours.look') || '{}'); if (v.css && (v.night === null || v.night === matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.style.cssText = v.css; for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = v.css.match(/--bg:([^;]+)/)[1]; } } catch {}
 </script>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -63,6 +63,7 @@
       </div>
     </section>
     <section class="page" id="list" aria-label="Lists">
+      <div id="lists" class="strip" role="navigation" aria-label="Your lists"></div>
       <form id="add" class="field" autocomplete="off">
         <input id="additem" type="text" placeholder="Add something to buy" aria-label="Add something to buy" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
         <button class="x" type="button" aria-label="Clear text"></button>
@@ -70,7 +71,12 @@
       </form>
       <div id="usuals" class="strip" aria-label="The usuals"></div>
       <div class="scroll" id="listscroll">
+        <div id="listbar">
+          <button id="usualbtn" type="button"></button>
+          <label id="storelabel"><span>By store</span><input id="bystore" class="switch" type="checkbox" role="switch" aria-label="Group by store"></label>
+        </div>
         <div class="rows" id="todo"></div>
+        <button class="chip quiet" id="shops" type="button"></button>
         <div class="empty big" id="listempty"></div>
         <div class="gothead" id="gothead"><h2>Got it</h2><button class="pill" id="clear" type="button">Clear</button></div>
         <div class="rows" id="done"></div>

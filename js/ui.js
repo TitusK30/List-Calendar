@@ -37,6 +37,7 @@ const PATHS = {
   pen: 'M5 19l1-4L16 5l3 3L9 18z',
   palette: 'M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z',
   phones: 'M5.5 4h6v13h-6zM14 8h4.5v12h-6v-3',
+  shop: 'M5 10.5V20h14v-9.5M4 4.5h16l1 4.2a2.6 2.6 0 0 1-4.6 1.4 2.8 2.8 0 0 1-4.4 0 2.8 2.8 0 0 1-4.4 0A2.6 2.6 0 0 1 3 8.7zM10 20v-5h4v5',
   star: 'M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.8l5.6-.7z',
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
@@ -456,14 +457,37 @@ export function setup() {
   // Keep sheets sitting on top of the keyboard, and the page itself still.
   const vv = window.visualViewport;
   if (vv) {
+    const typing = () => document.activeElement?.matches('textarea, input:not([type=checkbox], [type=date], [type=time], [type=color], [type=file])');
     const fit = () => {
-      const kb = Math.max(0, Math.round(innerHeight - vv.height));
-      const up = kb > 80;
-      document.documentElement.style.setProperty('--kb', (up ? kb : 0) + 'px');
-      document.body.classList.toggle('kb', up);
+      // iPhones shrink innerHeight together with the visible part, so compare with the page itself.
+      const full = document.body.offsetHeight;
+      let kb = Math.max(0, Math.round(full - vv.height));
+      if (kb <= 80) kb = 0;
+      // Some versions never report the keyboard. Then leave the usual room for one.
+      if (!kb && blind && typing()) kb = Math.round(full * .46);
+      document.documentElement.style.setProperty('--kb', kb + 'px');
+      document.body.classList.toggle('kb', kb > 0);
       if (scrollY || vv.offsetTop) scrollTo(0, 0);
+      if (kb && sheetOpen() && typing()) requestAnimationFrame(show);
     };
-    vv.addEventListener('resize', fit);
+    // Keeps the box being typed in clear of the keyboard and the bar that floats above it.
+    const show = () => {
+      const body = $('#sheet .body'), at = document.activeElement;
+      if (!body?.contains(at)) return;
+      const a = at.getBoundingClientRect(), b = body.getBoundingClientRect(), save = $('.stick', body);
+      const low = Math.min(b.bottom - 56, save ? save.getBoundingClientRect().top - 14 : Infinity);
+      if (a.bottom > low) body.scrollTop += a.bottom - low;
+      else if (a.top < b.top) body.scrollTop -= b.top - a.top + 8;
+    };
+    let blind = false, wait;
+    const phone = /iPhone|iPod/.test(navigator.userAgent);
+    document.addEventListener('focusin', () => {
+      clearTimeout(wait);
+      fit();
+      if (typing()) wait = setTimeout(() => { blind = phone && document.body.offsetHeight - vv.height <= 80; fit(); }, 600);
+    });
+    document.addEventListener('focusout', () => { clearTimeout(wait); wait = setTimeout(fit, 60); });
+    vv.addEventListener('resize', () => { if (document.body.offsetHeight - vv.height > 80) blind = false; fit(); });
     vv.addEventListener('scroll', fit);
   }
 }

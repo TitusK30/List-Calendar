@@ -17,8 +17,8 @@ function header() {
   const t = $('#title');
   if (tab === 'cal') t.replaceChildren(...Cal.title(), icon('down'));
   else if (tab === 'meals') t.replaceChildren('Dinners');
-  else t.replaceChildren(h('span.cut', null, Lists.title()), icon('down'));
-  t.setAttribute('aria-label', { cal: `${t.textContent}. Change view`, meals: 'Back to top', list: `${Lists.title()}. Change list` }[tab]);
+  else t.replaceChildren('Lists');
+  t.setAttribute('aria-label', { cal: `${t.textContent}. Change view`, meals: 'Back to top', list: 'Back to top' }[tab]);
 
   const mine = S.me().name, other = S.partner()?.name;
   $('#people').replaceChildren(
@@ -254,7 +254,7 @@ place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 $('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $('#additem').focus({ preventScroll: true })));
 $('#people').addEventListener('click', Us.people);
-$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : tab === 'list' ? Lists.picker() : $('#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
+$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : $(tab === 'list' ? '#listscroll' : '#mealscroll').scrollTo({ top: 0, behavior: 'smooth' })));
 $('#newsopen').addEventListener('click', Us.whatsNew);
 $('#newsclear').addEventListener('click', S.clearNews);
 

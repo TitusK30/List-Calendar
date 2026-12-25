@@ -4,7 +4,7 @@ import * as S from './store.js';
 import { $, h, icon, field, toast, sheet, popup, closePopup, buzz } from './ui.js';
 import { COLORS, cats, colorVar, colorName, count } from './common.js';
 
-const PALETTE = [
+export const PALETTE = [
   '#d9485f', '#e26a58', '#e8823a', '#d9962a', '#c9a800', '#8a9a2e',
   '#5f9a3a', '#2f9e6b', '#2b9b9b', '#2b9bc4', '#4487cf', '#4a63d0',
   '#7a5fd0', '#a05fd0', '#c452b8', '#e0559a', '#f08bb0', '#c98a6a',

@@ -68,7 +68,7 @@
         <div id="progress"><span></span><i><b></b></i></div>
         <div class="rows" id="tasklist"></div>
         <div class="empty big" id="taskempty"><strong></strong></div>
-        <div class="gothead" id="donehead"><button id="doneopen" type="button">Done <b></b></button><button class="pill" id="cleartasks" type="button">Clear</button></div>
+        <div class="gothead" id="donehead"><button id="doneopen" class="foldhead" type="button">Done <b></b></button><button class="pill" id="cleartasks" type="button">Clear</button></div>
         <div class="rows" id="taskdone"></div>
       </div>
     </section>
@@ -82,7 +82,8 @@
       </div>
     </section>
     <section class="page" id="list" aria-label="Lists">
-      <div id="lists" class="strip" role="navigation" aria-label="Your lists"></div>
+      <div id="shopbar"><div><strong id="shopleft"></strong><button class="pill" id="shopend" type="button">Finish</button></div><i><b></b></i><div class="strip" id="shopstores" role="group" aria-label="Store"></div></div>
+      <div id="listrow"><div id="lists" class="strip" role="navigation" aria-label="Your lists"></div><button class="chip newlist" type="button" aria-label="New list"></button></div>
       <form id="add" class="field adder" autocomplete="off">
         <input id="additem" type="text" placeholder="Add something to buy" aria-label="Add something to buy" enterkeyhint="done" autocapitalize="sentences" maxlength="200">
         <button class="x" type="button" aria-label="Clear text"></button>
@@ -90,12 +91,11 @@
       </form>
       <div id="usuals" class="strip" aria-label="The usuals"></div>
       <div class="scroll" id="listscroll">
-        <div id="listbar">
-          <button id="usualbtn" type="button"></button>
-        </div>
+        <div id="liststat"><span></span><i><b></b></i><button class="pill" id="shop" type="button"></button></div>
         <div class="rows" id="todo"></div>
         <div class="empty big" id="listempty"></div>
-        <div class="gothead" id="gothead"><h2>Got it</h2><button class="pill" id="clear" type="button">Clear</button></div>
+        <div id="listtip"></div>
+        <div class="gothead" id="gothead"><button id="gotopen" class="foldhead" type="button">Got it <b></b></button><button class="pill" id="uncheck" type="button">Uncheck all</button><button class="pill" id="clear" type="button">Clear</button></div>
         <div class="rows" id="done"></div>
       </div>
     </section>

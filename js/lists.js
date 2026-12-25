@@ -2,12 +2,21 @@
 // until something on it has a store. Then each store gets its own section.
 // Buy list items are 'i' records. Items on other lists are 't' records with `l` set.
 import * as S from './store.js';
-import { $, h, icon, field, clearable, toast, sheet, closeSheet, swipeRow, closeRow, hold, rows, reorder, animate, buzz } from './ui.js';
+import { $, h, icon, field, clearable, toast, sheet, closeSheet, swipeRow, closeRow, rows, reorder, party, animate, buzz } from './ui.js';
 import { count, removeWithUndo, isLit, light } from './common.js';
+import { PALETTE } from './cats.js';
+import { itemPic, listPic, PICKS } from './pics.js';
 
 let openList = ''; // '' is the buy list
 let shell = { visible: () => false, header() {}, render() {} };
 
+// Choices this phone keeps to itself.
+const prefs = { pics: true, got: true, tip: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('ours.lists') || '{}')); } catch { /* start fresh */ }
+const prefer = (change) => { Object.assign(prefs, change); try { localStorage.setItem('ours.lists', JSON.stringify(prefs)); } catch { /* until the app closes */ } };
+
+// Shopping mode shows only what is left, big, and can keep to one store.
+let shopping = false, only = null;
 const byStore = () => !openList && items().some((i) => !i.got && storeOf(i));
 const stores = () => S.all('s').filter((x) => x.name).sort((a, b) => a.ord - b.ord || a.id.localeCompare(b.id));
 
@@ -49,7 +58,7 @@ function sorted() {
   for (const i of list) i.sec = openList ? '' : storeOf(i);
   return list.sort((a, b) => (on ? place.get(a.sec) - place.get(b.sec) : 0) || a.ord - b.ord || a.id.localeCompare(b.id));
 }
-const got = () => items().filter((i) => i.got).sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+const got = () => items().filter((i) => i.got && (only == null || storeOf(i) === only)).sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 const topOrd = (l) => itemsIn(l).reduce((m, i) => (i.got ? m : Math.min(m, i.ord)), 1) - 1;
 
 export const lists = () => S.all('g').filter((g) => g.name).sort((a, b) => a.ord - b.ord || a.id.localeCompare(b.id));
@@ -57,15 +66,20 @@ export const lists = () => S.all('g').filter((g) => g.name).sort((a, b) => a.ord
 export function openFor(id) {
   openList = id[0] === 'g' ? id : id[0] === 't' ? S.get(id)?.l || '' : '';
 }
-// Adds to the buy list by name, reviving a ticked-off one. Returns what happened.
+// "Milk x2" and "2x milk" are two milks.
+function amount(text) {
+  const t = text.trim().slice(0, 200), m = /^(.+?)\s+[x×]\s?(\d{1,2})$/i.exec(t), n = /^(\d{1,2})\s?[x×]\s+(.+)$/i.exec(t);
+  return m && +m[2] ? { t: m[1], q: +m[2] } : n && +n[1] ? { t: n[2], q: +n[1] } : { t, q: 0 };
+}
+// Adds to a list by name, reviving a ticked-off one. Returns what happened.
 function put(l, text) {
-  const t = text.trim().slice(0, 200);
+  const { t, q } = amount(text);
   if (!t) return null;
   const same = itemsIn(l).find((i) => i.t.toLowerCase() === t.toLowerCase());
-  if (same && !same.got) return { id: same.id, already: same.t };
-  if (same) { S.set(same.id, { got: 0, ord: topOrd(l), re: (same.re || 0) + 1, u: 0 }); return { id: same.id }; }
+  if (same && !same.got) { if (q) S.set(same.id, { q }); return { id: same.id, already: !q && same.t }; }
+  if (same) { S.set(same.id, { got: 0, ord: topOrd(l), re: (same.re || 0) + 1, u: 0, q }); return { id: same.id }; }
   const id = S.newId(l ? 't' : 'i');
-  S.set(id, { t, ord: topOrd(l), got: 0, ...(l && { l }) });
+  S.set(id, { t, ord: topOrd(l), got: 0, ...(q && { q }), ...(l && { l }) });
   return { id };
 }
 export function buy(names) {
@@ -83,16 +97,20 @@ function aim(to) {
 }
 
 function addHere(text) {
-  let r;
+  // "Milk, eggs, bread" is three things to buy.
+  const parts = (openList ? [text] : text.split(',')).filter((t) => t.trim()), done = [];
   S.batch(() => {
-    r = put(openList, text);
-    if (r && target != null) S.set(r.id, moveTo(S.get(r.id), target));
+    for (const part of parts.reverse()) {
+      const r = put(openList, part);
+      if (r && target != null) S.set(r.id, moveTo(S.get(r.id), target));
+      if (r) done.push(r);
+    }
   }, true);
-  if (!r) return;
+  if (!done.length) return;
   buzz(5);
-  if (r.already) toast(`${r.already} is already on the list`);
-  light([r.id], shell.render);
-  setTimeout(() => reveal(r.id), 60);
+  if (done.length === 1 && done[0].already) toast(`${done[0].already} is already on the list`);
+  light(done.map((r) => r.id), shell.render);
+  setTimeout(() => reveal(done.at(-1).id), 60);
 }
 function reveal(id) {
   const box = $('#listscroll'), row = $(`#todo [data-key="${id}"]`);
@@ -121,13 +139,29 @@ function usuals() {
   }
   return [...seen.values()].filter((u) => u.t && (u.pin || u.n >= 2)).sort((a, b) => !!b.pin - !!a.pin || b.n - a.n || a.t.localeCompare(b.t));
 }
+// While typing, what was bought before and fits. Otherwise the usuals that are not on the list.
 function usualBar() {
-  const bar = $('#usuals'), free = openList ? [] : usuals().filter((u) => !u.on).slice(0, 14);
-  bar.hidden = !free.length;
-  const key = JSON.stringify(free.map((u) => [u.k, u.t]));
+  const bar = $('#usuals'), box = $('#additem'), typed = words(box.value.split(',').pop()).join(' ');
+  let free = [];
+  if (!openList) {
+    if (typed) {
+      const seen = new Map();
+      for (const i of [...S.every('i'), ...S.all('u')]) if (i.t) seen.set(i.id[0] === 'u' ? i.id : nameKey(i.t), i.t);
+      const have = new Set(items().filter((i) => !i.got).map((i) => nameKey(i.t)));
+      free = [...seen].filter(([k, t]) => !have.has(k) && ` ${words(t).join(' ')}`.includes(` ${typed}`)).map(([k, t]) => ({ k, t })).sort((a, b) => a.t.length - b.t.length).slice(0, 6);
+    } else free = usuals().filter((u) => !u.on).slice(0, 14);
+  }
+  bar.hidden = !!openList || (!!typed && !free.length);
+  const key = JSON.stringify([!!typed, free.map((u) => [u.k, u.t])]);
   if (bar.dataset.key === key) return;
   bar.dataset.key = key;
-  bar.replaceChildren(...free.map((u) => h('button.chip', { 'aria-label': `Add ${u.t}`, onclick: () => addHere(u.t) }, icon('plus'), u.t)));
+  bar.scrollLeft = 0;
+  bar.replaceChildren(...(typed ? [] : [h('button.chip.quiet', { id: 'usualbtn', onclick: editUsuals }, icon('star'), 'Usuals')]),
+    ...free.map((u) => h('button.chip', { 'aria-label': `Add ${u.t}`, onpointerdown: (e) => { if (typed) e.preventDefault(); }, onclick: () => {
+      const before = box.value.split(',').slice(0, -1);
+      if (typed) { box.value = ''; box.dispatchEvent(new Event('input')); }
+      addHere([...before, u.t].join(','));
+    } }, icon('plus'), u.t)));
 }
 function editUsuals() {
   const box = h('div.group');
@@ -154,36 +188,46 @@ function editUsuals() {
 /* ---------- Rows ---------- */
 function headRow(it) {
   const name = h('span'), add = h('button', { onpointerdown: (e) => e.preventDefault(), onclick: () => { aim(it.sec); $('#additem').focus({ preventScroll: true }); } }, icon('plus'));
-  const row = h('div.shop', { role: 'heading', 'aria-level': '2' }, name, add);
-  row.update = (n) => { it = n; name.textContent = n.head; add.setAttribute('aria-label', `Add to ${n.head}`); };
+  const n = h('small'), row = h('div.shop', { role: 'heading', 'aria-level': '2' }, h('div', null, name, n), add);
+  row.update = (next) => { it = next; name.textContent = it.head; n.textContent = String(it.n); add.setAttribute('aria-label', `Add to ${it.head}`); };
   return row;
 }
 
 function itemRow(it) {
-  const text = h('span'), flag = h('i.urgent', { role: 'img', 'aria-label': 'Urgent' }, '!'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
-  const name = h('button.name', { onclick: () => { if (row.classList.contains('open')) closeRow(); else editItem(S.get(it.key)); } }, text);
-  const grip = h('div.grip', { 'aria-hidden': 'true' }, icon('grip'));
-  const face = h('div.face1', null, tick, name, flag, grip);
+  const text = h('span'), note = h('small'), pic = h('i.pic', { 'aria-hidden': 'true' }), many = h('b.many'), flag = h('i.urgent', { role: 'img', 'aria-label': 'Urgent' }, '!'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
+  const name = h('button.name', { onclick: () => { if (row.classList.contains('open')) closeRow(); else if (shopping) toggle(); else open(); } }, h('div', null, text, note));
+  const face = h('div.face1', null, tick, pic, name, many, flag);
   const row = h('div.row.it', null, face);
+  const open = () => editItem(S.get(it.key));
   let wait;
   function toggle() {
     if (row.classList.contains('open')) return closeRow();
     if (wait) return;
-    const on = !it.got;
+    const on = !it.got, last = on && row.parentNode.querySelectorAll('.it:not(.got):not([data-leaving])').length === 1;
     buzz();
     // Let the tick land before the row moves away.
     row.classList.toggle('got', on);
+    if (last) party(tick);
     wait = setTimeout(() => {
       wait = 0;
       S.set(it.key, on ? { got: 1, at: Date.now() } : { got: 0, ord: topOrd(openList) });
-    }, 380);
+    }, 420);
   }
-  swipeRow(row, face, () => removeWithUndo(it.key, it.t));
-  hold(row, () => editItem(S.get(it.key)), (e) => !e.target.closest('.grip, .del') && !row.classList.contains('open'));
-  reorder(row, grip, $('#listscroll'), (before, after, moved) => (moved ? dropped(it, before, after) : shell.render()));
+  swipeRow(row, face, () => removeWithUndo(it.key, it.t), () => true, { right: { run: toggle } });
+  reorder(row, $('#listscroll'), {
+    accept: (e) => !e.target.closest('.del') && !row.classList.contains('open') && !shopping,
+    tap: open,
+    drop: (before, after, moved) => (moved && !it.got ? dropped(it, before, after) : shell.render()),
+  });
   row.update = (next) => {
     it = next;
     text.textContent = it.t;
+    note.textContent = it.n || '';
+    note.hidden = !it.n;
+    pic.textContent = prefs.pics ? itemPic(words(it.t)) : '';
+    pic.hidden = !pic.textContent;
+    many.textContent = it.q > 1 ? `×${it.q}` : '';
+    many.hidden = !(it.q > 1);
     flag.hidden = !it.u || !!it.got;
     row.classList.toggle('rush', !flag.hidden);
     if (!wait) row.classList.toggle('got', !!it.got);
@@ -211,29 +255,78 @@ function dropped(it, before, after) {
 
 let drawn = '';
 export function render() {
-  const a = sorted(), b = got(), still = !shell.visible() || drawn !== openList;
+  const here = lists().find((g) => g.id === openList);
+  if (openList && !here) openList = '';
+  if (shopping && openList) shop(false);
+  if (only != null && !sorted().some((i) => i.sec === only) && !got().length) only = null;
+  const every = sorted(), a = only == null ? every : every.filter((i) => i.sec === only), b = got(), still = !shell.visible() || drawn !== openList;
   drawn = openList;
   const on = byStore(), rowsNow = [];
   const add = (i) => rowsNow.push({ ...i, key: i.id });
   if (on) {
     for (const x of [...stores(), { id: '', name: 'Any store' }]) {
-      const here = a.filter((i) => i.sec === x.id);
-      if (!here.length) continue;
-      rowsNow.push({ key: `h:${x.id}`, head: x.name, sec: x.id });
-      here.forEach(add);
+      const some = a.filter((i) => i.sec === x.id);
+      if (!some.length) continue;
+      rowsNow.push({ key: `h:${x.id}`, head: x.name, n: some.length, sec: x.id });
+      some.forEach(add);
     }
   } else a.forEach(add);
   rows($('#todo'), rowsNow, (it) => (it.head ? headRow(it) : itemRow(it)), still);
-  rows($('#done'), b.map((i) => ({ ...i, key: i.id })), itemRow, still);
+  rows($('#done'), prefs.got || shopping ? b.map((i) => ({ ...i, key: i.id })) : [], itemRow, still);
   $('#gothead').hidden = !b.length;
+  $('#gothead').classList.toggle('on', prefs.got || shopping);
+  $('#gotopen').setAttribute('aria-expanded', String(prefs.got));
+  $('#gotopen b').textContent = String(b.length);
+  $('#uncheck').hidden = !openList;
   const none = $('#listempty');
   none.hidden = a.length > 0;
   none.replaceChildren(icon(b.length || openList ? 'check' : 'bag'), h('strong', null, b.length ? 'All done' : openList ? 'Nothing here yet' : 'Nothing to buy'));
+  none.classList.toggle('short', b.length > 0);
   if (target != null && !on) target = null;
   aim(target);
   usualBar();
   tabs();
-  $('#listbar').hidden = !!openList;
+
+  const all = a.length + b.length, part = `scaleX(${all ? b.length / all : 0})`;
+  $('#list').style.setProperty('--lc', S.get(openList)?.x || 'var(--accent)');
+  $('#liststat').hidden = !a.length;
+  $('#liststat span').textContent = b.length ? `${b.length} of ${all} done` : `${a.length} left`;
+  $('#liststat i b').style.transform = $('#shopbar i b').style.transform = part;
+  $('#shop').hidden = !!openList;
+  $('#shopleft').textContent = a.length ? `${a.length} left` : 'All done';
+  $('#shopend').classList.toggle('done', !a.length);
+  const pick = $('#shopstores'), choices = on || only != null ? [[null, 'All'], ...[...stores().map((x) => [x.id, x.name]), ['', 'Any store']].filter(([id]) => every.some((i) => i.sec === id) || id === only)] : [];
+  pick.hidden = choices.length < 3;
+  pick.replaceChildren(...choices.map(([id, name]) => h('button.chip', { 'aria-pressed': String(id === only), onclick: () => { only = id; buzz(5); render(); } }, name)));
+  $('#listtip').hidden = !prefs.tip || shopping || a.length < 2;
+}
+
+/* ---------- Shopping mode ---------- */
+let awake = null;
+async function stayAwake() {
+  try { awake = await navigator.wakeLock?.request('screen'); if (!shopping) awake?.release(); } catch { /* the screen dims as usual */ }
+}
+document.addEventListener('visibilitychange', () => { if (shopping && document.visibilityState === 'visible') stayAwake(); });
+function shop(on) {
+  if (on === shopping) return;
+  shopping = on;
+  only = null;
+  $('#additem').blur();
+  document.body.classList.toggle('shopping', on);
+  $('nav').inert = on;
+  $('#listscroll').scrollTop = 0;
+  buzz(12);
+  if (on) stayAwake();
+  else { awake?.release?.(); awake = null; }
+  shell.render();
+  animate($('#list'), [{ opacity: 0, transform: on ? 'translateY(24px)' : 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], 460);
+  const n = got().length;
+  if (!on && n) toast(`Got ${count(n, 'item')}`, 'Clear them', clearGot);
+}
+function clearGot() {
+  const ids = got().map((i) => i.id);
+  S.batch(() => ids.forEach(S.remove));
+  toast(`Cleared ${count(ids.length, 'item')}`, 'Undo', () => S.batch(() => ids.forEach(S.restore)));
 }
 
 function editItem(it) {
@@ -243,32 +336,57 @@ function editItem(it) {
   const was = buyable && usuals().some((u) => u.k === nameKey(it.t));
   const usual = h('input.switch', { type: 'checkbox', role: 'switch', checked: was, 'aria-label': 'In your usuals', onchange: () => buzz(5) });
   const urgent = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!it.u, 'aria-label': 'Urgent', onchange: () => buzz(5) });
-  sheet('Edit item', h('form.stack', { onsubmit: (e) => {
+  const note = field({ placeholder: 'Add a note', 'aria-label': 'Note', value: it.n || '', maxLength: 200, enterkeyhint: 'done' });
+  let q = Math.max(1, it.q || 1);
+  const n = h('b', { 'aria-live': 'polite' }, String(q)), by = (d) => { const to = Math.max(1, Math.min(99, q + d)); if (to === q) return; q = to; n.textContent = String(q); less.disabled = q === 1; buzz(5); animate(n, [{ transform: `translateY(${d * 9}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220); };
+  const less = h('button.round', { 'aria-label': 'One fewer', disabled: q === 1, onclick: () => by(-1) }, icon('minus'));
+  let home = it.l || '';
+  const places = [{ id: '', name: 'Buy list' }, ...lists()], where = h('span.val', null, places.find((g) => g.id === home)?.name);
+  const homes = h('div.pickshop', { hidden: true }, h('div.chips', { role: 'group', 'aria-label': 'List' }, places.map((g) => h('button.chip', { 'aria-pressed': String(g.id === home), onclick: (e) => {
+    home = g.id;
+    where.textContent = g.name;
+    for (const c of e.currentTarget.parentNode.children) c.setAttribute('aria-pressed', String(c === e.currentTarget));
+    buzz(5);
+  } }, g.name))));
+  sheet('Edit item', h('form.stack', { id: 'itemform', onsubmit: (e) => {
     e.preventDefault();
     const t = f.input.value.trim();
     closeSheet();
     if (!t) return;
-    const change = { t, u: urgent.checked ? 1 : 0 };
+    const change = { t, u: urgent.checked ? 1 : 0, q: q > 1 ? q : 0, n: note.input.value.trim() };
+    if (home !== (it.l || '')) return relocate(it, change, home);
     if (store?.changed()) Object.assign(change, moveTo({ t }, store.value()));
     S.set(it.id, change);
     if (buyable && usual.checked !== was) S.set(nameKey(t), { t, p: usual.checked ? 1 : 0 });
   } }, f.wrap,
-  h('div.group', null, h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent),
-    buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more),
-  h('button.main', { type: 'submit' }, 'Save'),
-  h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete')));
+  h('div.group', null, h('div.line.howmany', null, h('span', null, 'How many'), less, n, h('button.round', { 'aria-label': 'One more', onclick: () => by(1) }, icon('plus'))),
+    h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent),
+    buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more,
+    places.length > 1 && unfold('list', 'List', where, homes), places.length > 1 && homes),
+  note.wrap),
+  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), h('button.main', { type: 'submit', form: 'itemform' }, 'Save')] });
+}
+// Items on the buy list and on other lists are different records, so moving makes a new one.
+function relocate(it, change, l) {
+  const id = S.newId(l ? 't' : 'i');
+  S.batch(() => { S.set(id, { ...change, ord: topOrd(l), got: it.got || 0, at: it.at || 0, ...(l && { l }) }); S.remove(it.id); });
+  toast(`Moved to ${l ? S.get(l).name : 'Buy list'}`, 'Undo', () => S.batch(() => { S.remove(id); S.restore(it.id); }));
+}
+// A line that opens the choices under it.
+function unfold(pic, name, val, more) {
+  const line = h('button.line', { 'aria-expanded': 'false', onclick: () => {
+    const open = more.hidden;
+    more.hidden = !open;
+    line.setAttribute('aria-expanded', String(open));
+    if (open) animate(more, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], 280);
+  } }, icon(pic), h('span', null, name), val, icon('next'));
+  return line;
 }
 
 // One quiet line in the item sheet. The choices only open when it is tapped.
 function storeLine(it) {
   let to = storeOf(it), typed = '';
   const was = to, val = h('span.val');
-  const line = h('button.line', { 'aria-expanded': 'false', onclick: () => {
-    const open = more.hidden;
-    more.hidden = !open;
-    line.setAttribute('aria-expanded', String(open));
-    if (open) animate(more, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], 280);
-  } }, icon('shop'), h('span', null, 'Store'), val, icon('next'));
   const f = field({ placeholder: stores().length ? 'Or type a new store' : 'Type a store', 'aria-label': 'Store', maxLength: 40, enterkeyhint: 'done', autocapitalize: 'words' });
   const chips = h('div.chips', { role: 'group', 'aria-label': 'Store' }, stores().map((x) => h('button.chip', { 'data-id': x.id, onclick: () => {
     to = to === x.id && !typed ? '' : x.id; // a second tap takes it off again
@@ -280,6 +398,7 @@ function storeLine(it) {
   } }, x.name)));
   const more = h('div.pickshop', { hidden: true }, stores().length > 0 && chips, f.wrap,
     stores().length > 0 && h('button.edstores', { onclick: () => editStores(() => editItem(S.get(it.id))) }, 'Rename or remove stores'));
+  const line = unfold('shop', 'Store', val, more);
   const show = () => {
     val.textContent = typed || (to ? S.get(to).name : 'None');
     for (const c of chips.children) c.setAttribute('aria-pressed', String(!typed && c.dataset.id === to));
@@ -290,53 +409,87 @@ function storeLine(it) {
 }
 
 /* ---------- The lists along the top ---------- */
+const picOf = (g) => (g.id ? g.e || listPic(words(g.name)) : '🛒');
 function tabs() {
   const bar = $('#lists'), left = (id) => itemsIn(id).filter((i) => !i.got).length || '';
-  if (openList && !lists().some((g) => g.id === openList)) openList = '';
-  const all = [{ id: '', name: 'Buy list' }, ...lists()].map((g) => [g.id, g.name, left(g.id), g.id === openList]);
+  const all = [{ id: '', name: 'Buy list' }, ...lists()].map((g) => [g.id, g.name, left(g.id), g.id === openList, picOf(g), g.x || '']);
   const key = JSON.stringify(all);
   if (bar.dataset.key === key) return;
   const moved = bar.dataset.open !== openList;
   bar.dataset.key = key;
   bar.dataset.open = openList;
-  bar.replaceChildren(...all.map(([id, name, n, on]) => h('button.chip', {
-    'aria-current': on ? 'true' : null, 'aria-label': on && id ? `${name}. Rename or delete` : name,
+  bar.replaceChildren(...all.map(([id, name, n, on, pic, x]) => h(`button.chip${x ? '.tinted' : ''}`, {
+    '--c': x || 'var(--accent)', 'aria-current': on ? 'true' : null, 'aria-label': on && id ? `${name}. Rename or delete` : name,
     onclick: () => (on ? id && editList(id) : choose(id)),
-  }, h('span.cut', null, name), n && h('b', null, String(n)), on && id && icon('pen'))),
-  h('button.chip.newlist', { onclick: newList }, icon('plus'), 'New list'));
+  }, h('i.pic', { 'aria-hidden': 'true' }, pic), h('span.cut', null, name), n && h('b', null, String(n)), on && id && icon('pen'))));
+  $('.newlist').replaceChildren(icon('plus'), all.length > 2 ? 'New' : 'New list');
   const now = $('[aria-current]', bar);
-  if (moved && now) bar.scrollLeft = now.offsetLeft - 60;
+  if (moved && now) bar.scrollTo({ left: now.offsetLeft - 60, behavior: shell.visible() ? 'smooth' : 'auto' });
 }
 function choose(id) {
   if (id === openList) return;
+  const order = ['', ...lists().map((g) => g.id)], way = order.indexOf(id) > order.indexOf(openList) ? 1 : -1;
   openList = id;
   $('#listscroll').scrollTop = 0;
+  buzz(5);
   shell.render();
-  animate($('#listscroll'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 380);
+  animate($('#listscroll'), [{ opacity: 0, transform: `translateX(${way * 36}px)` }, { opacity: 1, transform: 'none' }], 380);
 }
-function newList() {
+// Every list at a glance.
+export function overview() {
+  const all = [{ id: '', name: 'Buy list' }, ...lists()];
+  const pics = h('input.switch', { type: 'checkbox', role: 'switch', checked: prefs.pics, 'aria-label': 'Pictures beside items', onchange: () => { prefer({ pics: pics.checked }); buzz(5); render(); } });
+  sheet('Your lists', [
+    h('div.shelf', null, all.map((g) => {
+      const some = itemsIn(g.id), left = some.filter((i) => !i.got).length;
+      return h('button', { '--c': g.x || 'var(--accent)', 'aria-current': g.id === openList ? 'true' : null, onclick: () => { closeSheet(); choose(g.id); } },
+        h('i.pic', { 'aria-hidden': 'true' }, picOf(g)), h('strong', null, g.name), h('small', null, left ? `${left} left` : some.length ? 'All done' : 'Empty'),
+        h('u', null, h('b', { style: `transform:scaleX(${some.length ? 1 - left / some.length : 0})` })));
+    }), h('button.add', { onclick: () => newList(overview) }, icon('plus'), h('strong', null, 'New list'))),
+    h('div.group', null, h('label.line', null, h('span', null, 'Pictures beside items'), pics)),
+  ]);
+}
+// The picture and color of a list, shown together so the choice is easy to see.
+function dress(g, name) {
+  let e = g.e || '', x = g.x || '';
+  const face = h('div.listface'), show = () => {
+    face.textContent = e || listPic(words(name.value));
+    face.style.setProperty('--c', x || 'var(--accent)');
+    for (const b of pics.children) b.setAttribute('aria-checked', String(b.textContent === face.textContent));
+    for (const b of dots.children) b.setAttribute('aria-checked', String(b.dataset.x === x));
+  };
+  const pics = h('div.picks', { role: 'radiogroup', 'aria-label': 'Picture' }, PICKS.map((p) => h('button', { role: 'radio', onclick: () => { e = p; buzz(5); show(); animate(face, [{ transform: 'scale(.8)' }, { transform: 'none' }], 360); } }, p)));
+  const dots = h('div.strip.wells', { role: 'radiogroup', 'aria-label': 'Color' }, ['', ...PALETTE].map((p) => h('button.dot', { role: 'radio', '--c': p || 'var(--accent)', 'data-x': p, 'aria-label': p ? `Color ${p}` : 'The theme’s color', onclick: () => { x = p; buzz(5); show(); } })));
+  for (const [i, b] of [...dots.children].entries()) b.dataset.x = ['', ...PALETTE][i];
+  name.addEventListener('input', show);
+  show();
+  return { face, pics, dots, value: () => ({ e: e || listPic(words(name.value)), x }) };
+}
+function newList(back) {
   const f = field({ placeholder: 'What is it for?', 'aria-label': 'New list', maxLength: 40, enterkeyhint: 'done', autocapitalize: 'sentences' });
-  const make = (name) => {
-    if (!name) return;
+  const look = dress({}, f.input);
+  const make = (name, more) => {
+    if (!name) return f.input.focus();
     const id = S.newId('g');
     closeSheet();
-    S.set(id, { name, ord: Date.now() });
+    S.set(id, { name, ord: Date.now(), ...more });
     choose(id);
   };
-  const ideas = ['Packing', 'Gift ideas', 'House'].filter((n) => !lists().some((g) => g.name === n));
-  sheet('New list', h('form.stack', { onsubmit: (e) => { e.preventDefault(); make(f.input.value.trim()); } }, f.wrap,
-    h('button.main', { type: 'submit' }, 'Make the list'),
-    ideas.length > 0 && h('div.chips', null, ideas.map((n) => h('button.chip', { onclick: () => make(n) }, icon('plus'), n)))));
+  const ideas = ['Packing', 'Gift ideas', 'House', 'Movies to watch', 'Places to go'].filter((n) => !lists().some((g) => g.name === n));
+  sheet('New list', h('form.stack', { id: 'listform', onsubmit: (e) => { e.preventDefault(); make(f.input.value.trim(), look.value()); } }, look.face, f.wrap,
+    ideas.length > 0 && h('div.chips', null, ideas.map((n) => h('button.chip', { onclick: () => make(n, { e: listPic(words(n)), x: look.value().x }) }, h('i.pic', { 'aria-hidden': 'true' }, listPic(words(n))), n))),
+    look.dots, look.pics),
+  { back, foot: h('button.main', { type: 'submit', form: 'listform' }, 'Make the list') });
 }
 function editList(id) {
   const g = S.get(id);
-  const f = field({ value: g.name, 'aria-label': 'List', maxLength: 40, enterkeyhint: 'done' });
-  sheet('Edit list', h('form.stack', { onsubmit: (e) => {
+  const f = field({ value: g.name, 'aria-label': 'List', maxLength: 40, enterkeyhint: 'done' }), look = dress(g, f.input);
+  sheet('Edit list', h('form.stack', { id: 'listform', onsubmit: (e) => {
     e.preventDefault();
-    if (f.input.value.trim()) S.set(id, { name: f.input.value.trim() });
+    if (f.input.value.trim()) S.set(id, { name: f.input.value.trim(), ...look.value() });
     closeSheet();
-  } }, f.wrap, h('button.main', { type: 'submit' }, 'Save'),
-  h('button.plain.warn', { onclick: () => { closeSheet(); if (openList === id) openList = ''; removeWithUndo(id, g.name); } }, 'Delete list')));
+  } }, look.face, f.wrap, look.dots, look.pics),
+  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); if (openList === id) openList = ''; removeWithUndo(id, g.name); } }, 'Delete list'), h('button.main', { type: 'submit', form: 'listform' }, 'Save')] });
 }
 
 /* ---------- Stores ---------- */
@@ -371,11 +524,18 @@ export function setup(hooks) {
   });
   $('#listscroll').addEventListener('pointerdown', (e) => { if (!e.target.closest('.shop button')) box.blur(); });
   box.addEventListener('blur', () => { if (!box.value) aim(null); });
-  $('#usualbtn').append(icon('star'), 'Usuals');
-  $('#usualbtn').addEventListener('click', editUsuals);
-  $('#clear').addEventListener('click', () => {
+  box.addEventListener('input', usualBar);
+  $('#clear').addEventListener('click', clearGot);
+  $('.newlist').addEventListener('click', () => newList());
+  $('#gotopen').append(icon('next'));
+  $('#gotopen').addEventListener('click', () => { prefer({ got: !prefs.got }); buzz(5); render(); });
+  $('#uncheck').addEventListener('click', () => {
     const ids = got().map((i) => i.id);
-    S.batch(() => ids.forEach(S.remove));
-    toast(`Cleared ${count(ids.length, 'item')}`, 'Undo', () => S.batch(() => ids.forEach(S.restore)));
+    S.batch(() => ids.forEach((id) => S.set(id, { got: 0 })));
+    toast('Ready to use again', 'Undo', () => S.batch(() => ids.forEach((id) => S.set(id, { got: 1 }))));
   });
+  $('#shop').append(icon('bag'), 'Shop');
+  $('#shop').addEventListener('click', () => shop(true));
+  $('#shopend').addEventListener('click', () => shop(false));
+  $('#listtip').append(h('span', null, 'Swipe right to check off. Hold to move.'), h('button.round.small', { 'aria-label': 'Got it', onclick: () => { prefer({ tip: false }); render(); } }, icon('x')));
 }

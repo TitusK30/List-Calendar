@@ -1,6 +1,6 @@
 // Keeps the whole app on the phone so it opens instantly, even offline.
 // Change VERSION with every release so phones pick up the new files together.
-const VERSION = '13';
+const VERSION = '14';
 const FILES = ['./', 'app.css', 'js/app.js', 'js/ui.js', 'js/store.js', 'js/dates.js', 'js/config.js', 'js/common.js', 'js/parse.js', 'js/lists.js', 'js/dinners.js', 'js/photos.js', 'js/looks.js', 'js/us.js', 'js/calendar.js', 'js/todos.js', 'js/cats.js', 'js/backup.js', 'js/notify.js', 'js/weather.js', 'js/papers.js', 'js/pics.js', 'js/style.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
 const CACHE = `ours-${VERSION}`;
 

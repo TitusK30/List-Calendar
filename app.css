@@ -792,6 +792,14 @@ button.line:active { transform: none; opacity: .55; }
 #listtip { text-wrap: balance; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 14.5px; color: var(--dim); }
 #listtip .round { background: none; }
 
+.shotrow.none .addshot { width: 100%; aspect-ratio: auto; height: 54px; display: flex; align-items: center; justify-content: flex-start; gap: 11px; padding: 0 17px; font-size: inherit; font-weight: 450; color: var(--ink); }
+.shotrow:not(.none) .addshot { text-align: center; line-height: 1.2; }
+.thumb { width: 42px; height: 42px; margin: 6px 11px 6px 0; flex: none; border-radius: calc(11px * var(--r)); background: var(--soft); overflow: hidden; position: relative; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .3s; }
+.thumb img.in { opacity: 1; }
+.got .thumb { opacity: .5; }
+.shopping .thumb { width: 60px; height: 60px; }
+
 /* Shopping mode */
 #shopbar { display: none; padding: 14px var(--side) 12px; flex: none; }
 #shopbar div:first-child { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }

@@ -1,6 +1,7 @@
 // Photos are shrunk on the phone, kept in IndexedDB, and shared through the sync
 // service. They queue up while offline and go out with the next sync.
 import * as S from './store.js';
+import { h, icon, toast } from './ui.js';
 
 const open = () => (open.db ??= new Promise((ok, no) => {
   const r = indexedDB.open('ours-photos', 1);
@@ -110,11 +111,44 @@ export async function clear() {
   await idb('queue', 'readwrite', (o) => o.clear()).catch(() => {});
 }
 
-// An <img> that fills itself in once the photo is here.
-export function show(img, id) {
+// Sends what is waiting, and says so if there is no room.
+export const share = () => flush().then((e) => { if (e === 'full') toast('The shared photo space is full'); });
+
+// A row of up to four photos to add to, look at and remove, for a sheet.
+export function strip(ph, { view, changed = () => {}, label = 'Photo' }) {
+  let ids = (ph || '').split(',').filter(Boolean), busy = 0;
+  const row = h('div.shotrow');
+  const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'Add a photo', onchange: async () => {
+    const files = [...pick.files].slice(0, 4 - ids.length);
+    pick.value = '';
+    for (const f of files) {
+      busy++; draw(); changed();
+      try { ids.push(await add(f)); } catch { toast('That photo couldn’t be added'); }
+      busy--; draw(); changed();
+    }
+  } });
+  const adder = h('label.addshot', null, icon('photo'), h('span', null, label), pick);
+  const draw = () => {
+    adder.hidden = ids.length + busy >= 4;
+    row.classList.toggle('none', !ids.length && !busy);
+    row.replaceChildren(...ids.map((id) => h('div.shot', null,
+      h('button', { 'aria-label': 'View photo', onclick: () => view(id) }, show(h('img', { alt: '' }), id)),
+      h('button.round.small', { 'aria-label': 'Remove photo', onclick: () => { ids = ids.filter((x) => x !== id); draw(); changed(); } }, icon('x')))),
+    ...Array.from({ length: busy }, () => h('div.shot.wait')), adder);
+  };
+  draw();
+  return { row, value: () => ids.join(','), busy: () => busy > 0 };
+}
+
+// An <img> that fills itself in once the photo is here. The other phone may still be sending it.
+export function show(img, id, tries = 5) {
   if (img.dataset.id === id) return img;
   img.dataset.id = id;
   img.removeAttribute('src');
-  url(id).then((u) => { if (img.dataset.id === id) { img.src = u; img.classList.add('in'); } }, () => { delete img.dataset.id; });
+  url(id).then((u) => { if (img.dataset.id === id) { img.src = u; img.classList.add('in'); } }, () => {
+    if (img.dataset.id !== id) return;
+    delete img.dataset.id;
+    if (tries) setTimeout(() => { if (img.isConnected && !img.dataset.id) show(img, id, tries - 1); }, 4000);
+  });
   return img;
 }

@@ -34,7 +34,7 @@ export function people() {
     !other && h('button.main', { onclick: invite }, 'Get a join code'),
     h('div.group.icons', null,
       line('heart', 'Love notes', '', notes),
-      line('jar', 'Date night jar', ideas ? String(ideas) : '', dateJar),
+      line('jar', 'Date night jar', ideas ? String(ideas) : '', () => dateJar(people)),
       line('photo', 'Memories', '', memories)),
     h('div.group.icons', null,
       line('palette', 'Style', nameOf(current()), () => Style.page(people)),
@@ -55,7 +55,7 @@ function phones() {
 }
 
 /* ---------- Love notes ---------- */
-const mine = (n) => n.by === S.me().dev || (n.n || '').toLowerCase() === S.me().name.toLowerCase();
+export const mine = (n) => n.by === S.me().dev || (n.n || '').toLowerCase() === S.me().name.toLowerCase();
 const allNotes = () => S.all('l').filter((n) => n.t).sort((a, b) => b.at - a.at);
 
 export function greet() {
@@ -96,7 +96,7 @@ function notes() {
 /* ---------- Date night jar ---------- */
 const jar = () => S.all('j').filter((j) => j.t && !j.used).sort((a, b) => b.id.localeCompare(a.id));
 
-export function dateJar() {
+export function dateJar(back) {
   const f = field({ placeholder: 'Drop in an idea', 'aria-label': 'A date idea', maxLength: 120, enterkeyhint: 'done' });
   const glass = h('div.jar', { 'aria-hidden': 'true' }), slip = h('div.slip', { 'aria-live': 'polite', hidden: true });
   const list = h('div.rows'), pick = h('button.main', { onclick: () => { askMotion(); shake(); } }, 'Pick one');
@@ -166,7 +166,7 @@ export function dateJar() {
       animate(glass, [{ transform: 'scale(1,.95)' }, { transform: 'none' }], 300);
     } }, f.wrap),
     !jar().length && h('p.hint', null, 'You both drop in ideas, then let the jar decide.'), list],
-  { closed: () => removeEventListener('devicemotion', onMotion) });
+  { back, closed: () => removeEventListener('devicemotion', onMotion) });
 }
 
 /* ---------- Memories ---------- */

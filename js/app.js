@@ -9,6 +9,7 @@ import * as Notify from './notify.js';
 import * as Weather from './weather.js';
 import * as Dinners from './dinners.js';
 import * as Us from './us.js';
+import * as Search from './search.js';
 import * as Cal from './calendar.js';
 import { parse } from './parse.js';
 import { apply as applyLook } from './looks.js';
@@ -38,10 +39,12 @@ function header() {
 function fitTitle() {
   const t = $('#title');
   t.style.fontSize = '';
-  const room = t.parentNode.clientWidth, need = t.scrollWidth;
+  const room = t.parentNode.clientWidth;
+  let need = t.scrollWidth;
+  if (room && need > room * 1.12 && tab === 'cal') { t.replaceChildren(...Cal.title(true), icon('down')); need = t.scrollWidth; }
   if (room && need > room) t.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(t).fontSize) * room / need * 2) / 2}px`;
 }
-addEventListener('resize', fitTitle);
+addEventListener('resize', () => { if (!$('#app').hidden) header(); });
 // New lettering is a new width, so what was measured is measured again.
 let restyled;
 addEventListener('restyle', () => { cancelAnimationFrame(restyled); restyled = requestAnimationFrame(() => { if (!$('#app').hidden) { Cal.render(true); fitTitle(); } }); });
@@ -315,11 +318,14 @@ function show(id) {
   else if (id[0] === 'k') go('tasks');
   else if (id[0] === 'd') go('meals');
   else if (id[0] === 'j') Us.dateJar();
-  else { Lists.openFor(id); go('list'); }
+  else { Lists.openFor(id); go('list'); Lists.render(); }
 }
 Lists.setup({ visible: () => tab === 'list', render });
 Todos.setup({ visible: () => tab === 'tasks', render });
 Dinners.setup({ visible: () => tab === 'meals' });
+Search.setup({ show });
+$('#find').append(icon('search'));
+$('#find').addEventListener('click', () => Search.open());
 Us.setup({ plan: (start, saved) => editEvent(null, start, saved), show });
 
 Cal.setup({ edit: editEvent, header, photo: Us.viewer });

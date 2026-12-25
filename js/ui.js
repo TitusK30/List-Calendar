@@ -49,6 +49,7 @@ const PATHS = {
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   minus: 'M5 12h14',
   list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  search: 'M10.8 4.5a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6zM15.4 15.4l4.6 4.6',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
 };
 export function icon(name) {

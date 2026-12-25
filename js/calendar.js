@@ -41,9 +41,10 @@ function shift(d, n) {
 }
 const LONG = { weekday: 'long', month: 'long', day: 'numeric' };
 
-export function title() {
+// `tight` is for when there is little room beside it.
+export function title(tight) {
   const dim = (t) => h('span', null, t);
-  if (isMonth()) return D.year(day) === D.year(D.today()) ? [D.fmt(day, { month: 'long' })] : [D.fmt(day, { month: 'short' }), dim(String(D.year(day)))];
+  if (isMonth()) return D.year(day) === D.year(D.today()) ? [D.fmt(day, { month: tight ? 'short' : 'long' })] : [D.fmt(day, { month: 'short' }), dim(String(D.year(day)))];
   if (look.mode === 'day') return [D.fmt(day, { weekday: 'short' }), dim(D.fmt(day, { month: 'short', day: 'numeric' }))];
   const a = weekOf(day), b = D.add(a, 6), same = D.month(a) === D.month(b);
   return [D.fmt(a, { month: 'short' }), dim(`${D.dom(a)} – ${same ? '' : D.fmt(b, { month: 'short' }) + ' '}${D.dom(b)}`)];
@@ -478,10 +479,17 @@ function daySheet(d) {
 }
 
 /* ---------- One plan, to read ---------- */
+// The first day from today on that a repeating plan falls on.
+export const nextDay = (ev) => { const now = D.today(), on = D.occurrence(ev, now); return on || nextStart(ev, now) || ''; };
+// Opens a plan's card from somewhere else, with a way back to it.
+export function card(id, back) {
+  const ev = S.get(id);
+  planCard({ ev, start: nextDay(ev) || ev.s, span: Math.max(0, D.diff(ev.s, ev.e || ev.s)), n: 0 }, back);
+}
 function planCard(o, from) {
   const ev = S.get(o.ev.id);
   if (!ev || ev.del) return;
-  const back = from ? () => daySheet(from) : null, now = D.today();
+  const back = typeof from === 'function' ? from : from ? () => daySheet(from) : null, now = D.today();
   const end = D.add(o.start, o.span), start = o.start > now ? o.start : nextStart(ev, now);
   const left = start ? D.diff(now, start) : 0, photos = (ev.ph || '').split(',').filter(Boolean);
   const fact = (ic, big, small) => h('div.fact', null, icon(ic), h('div', null, h('strong', null, big), small && h('small', null, small)));

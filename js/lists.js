@@ -67,6 +67,12 @@ const got = () => items().filter((i) => i.got && (only == null || storeOf(i) ===
 const topOrd = (l) => itemsIn(l).reduce((m, i) => (i.got ? m : Math.min(m, i.ord)), 1) - 1;
 
 export const lists = () => S.all('g').filter((g) => g.name).sort((a, b) => a.ord - b.ord || a.id.localeCompare(b.id));
+// Where an item is and what it looks like, for the search. Items on a list that is gone are gone too.
+export function about(i) {
+  const g = i.l ? S.get(i.l) : null;
+  if (i.id[0] === 't' && (!g?.name || g.del)) return null;
+  return { list: g ? g.name : 'Buy list', store: g ? '' : S.get(storeOf(i))?.name || '', photos: photosOf(i).split(',').filter(Boolean) };
+}
 // Switches to whichever list holds this item.
 export function openFor(id) {
   openList = id[0] === 'g' ? id : id[0] === 't' ? S.get(id)?.l || '' : '';
@@ -339,7 +345,7 @@ function clearGot() {
   toast(`Cleared ${count(ids.length, 'item')}`, 'Undo', () => S.batch(() => ids.forEach(S.restore)));
 }
 
-function editItem(it) {
+export function editItem(it, back) {
   if (!it) return;
   const f = field({ value: it.t, 'aria-label': 'Item', maxLength: 200, enterkeyhint: 'done' });
   const buyable = it.id[0] === 'i', store = buyable && storeLine(it);
@@ -381,7 +387,7 @@ function editItem(it) {
     buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more,
     places.length > 1 && unfold('list', 'List', where, homes), places.length > 1 && homes),
   note.wrap),
-  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), save] });
+  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), save], back });
 }
 // Items on the buy list and on other lists are different records, so moving makes a new one.
 function relocate(it, change, l) {

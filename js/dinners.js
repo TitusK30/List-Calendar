@@ -68,7 +68,7 @@ function before(except) {
   return [...seen.values()].slice(0, 12);
 }
 
-export function edit(d) {
+export function edit(d, back) {
   const old = dinner(d);
   let list = parts(old);
   const name = field({ placeholder: 'What’s for dinner?', 'aria-label': 'Dinner', value: old?.t || '', maxLength: 100, enterkeyhint: 'done' });
@@ -127,7 +127,7 @@ export function edit(d) {
     h('div.group', null, h('label.line', null, h('span', null, 'Night'), night)),
     save, both,
     old && h('button.plain.warn', { onclick: () => { closeSheet(); removeWithUndo(idOf(d), old.t); } }, 'Delete')),
-  { focus: old ? null : name.input });
+  { focus: old ? null : name.input, back });
 }
 
 export function setup(hooks) {

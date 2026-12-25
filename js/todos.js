@@ -206,7 +206,7 @@ function move(some, to) {
 }
 
 /* ---------- One to-do ---------- */
-export function edit(k, start = {}) {
+export function edit(k, start = {}, back) {
   const v = { t: '', s: '', st: '', c: '', w: '', r: '', n: '', u: 0, ...start, ...k };
   const me = S.me(), other = S.partner();
   const title = field({ placeholder: 'What needs doing?', 'aria-label': 'To-do', value: v.t, maxLength: 200, enterkeyhint: 'done' });
@@ -263,7 +263,7 @@ export function edit(k, start = {}) {
   h('div.group.stepgroup', null, stepBox, more.wrap),
   picker(v.c, (c) => { v.c = c; }, true),
   people, repeat, note.wrap),
-  { foot: [k && h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(k.id, k.t); } }, 'Delete'), save] });
+  { foot: [k && h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(k.id, k.t); } }, 'Delete'), save], back });
 }
 
 /* ---------- Adding quickly ---------- */

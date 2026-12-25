@@ -21,8 +21,8 @@ let tab = 'cal';
 function header() {
   const t = $('#title');
   if (tab === 'cal') t.replaceChildren(...Cal.title(), icon('down'));
-  else t.replaceChildren({ tasks: 'To do', meals: 'Dinners', list: 'Lists' }[tab]);
-  t.setAttribute('aria-label', tab === 'cal' ? `${t.textContent}. Change view` : 'Back to top');
+  else t.replaceChildren(...{ tasks: ['To do'], meals: ['Dinners'], list: ['Lists', icon('down')] }[tab]);
+  t.setAttribute('aria-label', tab === 'cal' ? `${t.textContent}. Change view` : tab === 'list' ? 'All your lists' : 'Back to top');
 
   $('#now').replaceWith(h('button', { id: 'now', hidden: true }));
   if (tab === 'cal') Cal.nowLine($('#now'));
@@ -324,7 +324,7 @@ place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 $('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $(tab === 'tasks' ? '#newtask' : '#additem').focus({ preventScroll: true })));
 $('#people').addEventListener('click', Us.people);
-$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : $({ tasks: '#taskscroll', meals: '#mealscroll', list: '#listscroll' }[tab]).scrollTo({ top: 0, behavior: 'smooth' })));
+$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : tab === 'list' ? Lists.overview() : $({ tasks: '#taskscroll', meals: '#mealscroll' }[tab]).scrollTo({ top: 0, behavior: 'smooth' })));
 $('#newsopen').addEventListener('click', Us.whatsNew);
 $('#newsclear').addEventListener('click', S.clearNews);
 

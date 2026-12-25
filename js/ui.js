@@ -47,6 +47,8 @@ const PATHS = {
   bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
   star: 'M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.8l5.6-.7z',
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
+  minus: 'M5 12h14',
+  list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
 };
 export function icon(name) {
@@ -359,7 +361,7 @@ export function drag(el, { accept = () => true, axis = 'x', start, move, end }) 
   el.addEventListener('pointercancel', stop);
 }
 
-/* Swipe to delete */
+/* Swipe to delete, and the other way to finish */
 let openRow = null;
 export function closeRow() {
   if (!openRow) return;
@@ -377,8 +379,13 @@ function slide(face, x, ms = 420) {
   return gone(a);
 }
 
-export function swipeRow(row, face, onDelete, can = () => true) {
-  let base = 0;
+// `right` is { run, icon } for a swipe to the right. `later` is { label(), run } for a second button beside Delete.
+export function swipeRow(row, face, onDelete, can = () => true, { right, later } = {}) {
+  let base = 0, reach = false;
+  const wide = later ? 168 : 84;
+  if (right) row.prepend(h('div.yes', { 'aria-hidden': 'true' }, icon('check')));
+  const next = later && h('button.later', { tabIndex: -1, onclick: () => { closeRow(); later.run(); } });
+  if (later) row.prepend(next);
   const run = async () => {
     openRow = null;
     row.classList.add('open');
@@ -396,10 +403,17 @@ export function swipeRow(row, face, onDelete, can = () => true) {
       base = xOf(face);
       face.getAnimations().forEach((a) => a.id === 'slide' && a.cancel());
       row.classList.add('moving');
+      reach = false;
+      if (later) next.textContent = later.label();
     },
     move: ({ dx }) => {
       let x = base + dx;
-      if (x > 0) x /= 8;
+      const go = right && x > 0;
+      row.classList.toggle('right', !!go);
+      if (go) {
+        if (x > 110) x = 110 + (x - 110) / 4;
+        if (x > 78 !== reach) { reach = x > 78; row.classList.toggle('reach', reach); if (reach) buzz(); }
+      } else if (x > 0) x /= 8;
       face.style.transform = `translateX(${x}px)`;
       const far = -x > row.offsetWidth * .5;
       if (far !== row.classList.contains('far')) { row.classList.toggle('far', far); if (far) buzz(); }
@@ -407,8 +421,15 @@ export function swipeRow(row, face, onDelete, can = () => true) {
     end: ({ dx, vx, cancelled }) => {
       row.classList.remove('moving');
       const x = cancelled ? 0 : base + dx;
-      if (!cancelled && (-x > row.offsetWidth * .5 || (vx < -.9 && -x > 90))) return run();
-      if (-x > 40 && vx < .3) { row.classList.add('open'); openRow = { row, face }; slide(face, -84); }
+      if (right && x > 0) {
+        const yes = !cancelled && (reach || (vx > .7 && x > 40));
+        openRow = null;
+        slide(face, 0, 320).then(() => row.classList.remove('right', 'reach', 'open'));
+        if (yes) right.run();
+        return;
+      }
+      if (!cancelled && (-x > row.offsetWidth * .5 || (vx < -.9 && -x > wide + 6))) return run();
+      if (-x > 40 && vx < .3) { row.classList.add('open'); openRow = { row, face }; slide(face, -wide); }
       else { openRow = null; row.classList.add('open'); slide(face, 0).then(() => { if (openRow?.row !== row) row.classList.remove('open', 'far'); }); }
     },
   });
@@ -420,7 +441,7 @@ export function rows(box, items, make, still) {
   const before = new Map([...old].map(([k, c]) => [k, c.getBoundingClientRect().top]));
   const top = box.getBoundingClientRect().top;
   let at = null;
-  const fresh = [];
+  const fresh = [], gap = (el) => getComputedStyle(el).marginBottom;
   for (const it of items) {
     let el = old.get(it.key);
     if (!el) { el = make(it); el.dataset.key = it.key; fresh.push(el); }
@@ -435,11 +456,11 @@ export function rows(box, items, make, still) {
     // Leaving rows fold away in place.
     el.dataset.leaving = 1;
     el.style.pointerEvents = 'none';
-    gone(animate(el, [{ height: el.offsetHeight + 'px', opacity: 1, marginBottom: '8px' }, { height: 0, opacity: 0, marginBottom: 0 }], 320)).then(() => el.remove());
+    gone(animate(el, [{ height: el.offsetHeight + 'px', opacity: 1, marginBottom: gap(el) }, { height: 0, opacity: 0, marginBottom: 0 }], 320)).then(() => el.remove());
   }
   if (still) return;
   for (const el of fresh) {
-    animate(el, [{ height: 0, opacity: 0, marginBottom: 0 }, { height: el.offsetHeight + 'px', opacity: 1, marginBottom: '8px' }], 380);
+    animate(el, [{ height: 0, opacity: 0, marginBottom: 0 }, { height: el.offsetHeight + 'px', opacity: 1, marginBottom: gap(el) }], 380);
   }
   if (fresh.length || old.size) return; // folding already moves the neighbours
   const shift = box.getBoundingClientRect().top - top;
@@ -450,10 +471,10 @@ export function rows(box, items, make, still) {
   }
 }
 
-/* Drag to reorder by the handle */
+/* Hold a row anywhere to pick it up. Letting go without moving it is a tap that opens it. */
 export let reordering = false;
-export function reorder(row, grip, scroller, onDrop) {
-  let sibs, from, to, step, y0, scroll0, raf, last;
+export function reorder(row, scroller, { accept, tap, drop }) {
+  let sibs, from, to, step, y0, scroll0, raf, last, timer;
   const place = () => {
     const box = scroller.getBoundingClientRect();
     if (last < box.top + 60) scroller.scrollTop -= 7;
@@ -473,50 +494,41 @@ export function reorder(row, grip, scroller, onDrop) {
     }
     raf = requestAnimationFrame(place);
   };
-  // Up or down, or a short hold, picks the row up. Sideways is left for swiping it away.
-  let undecided = null;
-  grip.addEventListener('pointerdown', (e) => {
-    if (e.button || reordering || !e.isPrimary) return;
-    undecided?.();
-    const x = e.clientX, y = e.clientY;
-    const lift = (at) => { undecided(); begin(e.pointerId, at); };
-    const look = (ev) => {
-      const dx = Math.abs(ev.clientX - x), dy = Math.abs(ev.clientY - y);
-      if (dx > 6 && dx > dy) undecided();
-      else if (dy > 4) lift(ev.clientY);
-    };
-    const hold = setTimeout(() => lift(y), 200);
-    const stop = () => undecided?.();
-    undecided = () => {
-      clearTimeout(hold);
-      undecided = null;
-      grip.removeEventListener('pointermove', look);
-      grip.removeEventListener('pointerup', stop);
-      grip.removeEventListener('pointercancel', stop);
-    };
-    grip.addEventListener('pointermove', look);
-    grip.addEventListener('pointerup', stop);
-    grip.addEventListener('pointercancel', stop);
+  const wait = () => { clearTimeout(timer); row.classList.remove('pressing'); };
+  let x, y;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.button || reordering || !e.isPrimary || !accept(e)) return;
+    x = e.clientX; y = e.clientY;
+    row.classList.add('pressing');
+    timer = setTimeout(() => { wait(); begin(e.pointerId, y); }, 340);
   });
+  row.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) wait(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) row.addEventListener(t, wait);
+  // With a row in hand, the page under it stays put.
+  row.addEventListener('touchmove', (e) => { if (reordering && e.cancelable) e.preventDefault(); }, { passive: false });
+  row.addEventListener('contextmenu', (e) => e.preventDefault());
   const begin = (pointer, y) => {
     closeRow();
     reordering = true;
-    try { grip.setPointerCapture(pointer); } catch { /* the finger already lifted */ }
+    try { row.setPointerCapture(pointer); } catch { /* the finger already lifted */ }
     const list = [...row.parentNode.children].filter((c) => !c.dataset.leaving);
     sibs = list.map((el) => ({ el, top: el.offsetTop, h: el.offsetHeight }));
     from = to = list.indexOf(row);
-    step = row.offsetHeight + 8;
+    step = row.offsetHeight + parseFloat(getComputedStyle(row).marginBottom);
     y0 = last = y;
     scroll0 = scroller.scrollTop;
     sibs.forEach((s, i) => { if (i !== from) s.el.style.transition = `transform .32s ${SPRING}`; });
     row.classList.add('lift');
     buzz(10);
     raf = requestAnimationFrame(place);
-    const move = (ev) => { last = ev.clientY; };
-    const up = async () => {
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      grip.removeEventListener('pointercancel', up);
+    swallow = Infinity; // lifting the finger must not press anything
+    let moved = false;
+    const move = (ev) => { last = ev.clientY; if (Math.abs(last - y) > 6) moved = true; };
+    const up = async (ev) => {
+      swallow = performance.now() + 80;
+      row.removeEventListener('pointermove', move);
+      row.removeEventListener('pointerup', up);
+      row.removeEventListener('pointercancel', up);
       cancelAnimationFrame(raf);
       const others = sibs.filter((_, i) => i !== from);
       const rest = to > from ? sibs[to].top + sibs[to].h - sibs[from].h - sibs[from].top : sibs[to].top - sibs[from].top;
@@ -529,12 +541,33 @@ export function reorder(row, grip, scroller, onDrop) {
       row.offsetHeight;
       sibs.forEach((s) => { s.el.style.transition = ''; });
       reordering = false;
-      onDrop(others[to - 1]?.el.dataset.key, others[to]?.el.dataset.key, to !== from);
+      drop(others[to - 1]?.el.dataset.key, others[to]?.el.dataset.key, to !== from);
+      if (!moved && ev.type === 'pointerup') tap();
     };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-    grip.addEventListener('pointercancel', up);
+    row.addEventListener('pointermove', move);
+    row.addEventListener('pointerup', up);
+    row.addEventListener('pointercancel', up);
   };
+}
+
+// A small burst for finishing the last thing.
+export function party(at) {
+  buzz(20);
+  if (calm.matches) return;
+  const r = at?.getBoundingClientRect(), x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 3;
+  const box = h('div.party', { 'aria-hidden': 'true' });
+  document.body.append(box);
+  const colors = ['accent', 'mate', 'amber', 'sky', 'coral', 'violet'];
+  for (let i = 0; i < 34; i++) {
+    const bit = h('i', { '--c': `var(--${colors[i % 6]})` }), a = Math.random() * Math.PI * 2, far = 70 + Math.random() * 150, dx = Math.cos(a) * far, dy = Math.sin(a) * far - 90;
+    box.append(bit);
+    bit.animate([
+      { transform: `translate(${x}px, ${y}px) scale(.3)`, opacity: 1 },
+      { transform: `translate(${x + dx}px, ${y + dy}px) rotate(${a * 200}deg)`, opacity: 1, offset: .45, easing: 'ease-in' },
+      { transform: `translate(${x + dx * 1.25}px, ${y + dy + 260}px) rotate(${a * 460}deg)`, opacity: 0 },
+    ], { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.15,.8,.4,1)', fill: 'both' });
+  }
+  setTimeout(() => box.remove(), 1700);
 }
 
 export function setup() {

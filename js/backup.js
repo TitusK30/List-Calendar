@@ -10,7 +10,7 @@ import * as P from './photos.js';
 import { h, icon, toast, sheet, buzz } from './ui.js';
 import { count, dayLabel } from './common.js';
 
-const LOOKS = ['ours.look', 'ours.view', 'ours.push', 'ours.weather', 'ours.paper'];
+const LOOKS = ['ours.look', 'ours.view', 'ours.push', 'ours.weather', 'ours.paper', 'ours.lists'];
 const FORMAT = 1;
 class Bad extends Error {}
 

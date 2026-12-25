@@ -22,12 +22,12 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 - **Calendar:** day, week and month views, plus a month with dots (`js/calendar.js`). Plans, countdowns, photos. `js/parse.js` reads days and times out of a plan's title.
 - **Style:** each phone picks its own colors, background, buttons, lettering and shapes (`js/looks.js`, `js/papers.js`, `js/style.js`). Text colors are worked out so every mix stays readable.
 - **Weather:** high, low and a picture for each day, from Open-Meteo, for a rounded location kept on the phone (`js/weather.js`). Off until asked for.
-- **To do:** things to do by day, with a time, a person, a category or a repeat (`js/todos.js`). They also show on their day in the calendar.
+- **To do:** things to do by day, with a time, a person, a category or a repeat (`js/todos.js`). They also show on their day in the calendar. A to-do can hold steps, and dragging it under another heading changes its day.
 - **Categories:** shared names and colors for plans and to-dos (`js/cats.js`).
 - **Notifications:** a switch for each kind (`js/notify.js`). The service sends them itself (`worker/push.js`): right away for what the other person adds, and from a check every five minutes for reminders.
 - **Backup:** one file with everything on the phone, its photos and its link to the other phone, and the way back (`js/backup.js`). Whoever has the file can open the shared space.
 - **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
-- **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent.
+- **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent. Items can have an amount and a note, and each list has its own picture and color. Swipe right to check off, swipe left to delete, hold to move. Shop opens a full-screen shopping view. The small food pictures come from words in `js/pics.js`.
 - **The faces in the corner:** love notes, date night jar, memories, colors, linking (`js/us.js`).
 
 Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `s` store, `d` dinner, `u` what we know about an item by name, `l` love note, `j` date idea, `c` category, `k` to-do, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.

@@ -14,7 +14,7 @@ const LOOKS = ['ours.look', 'ours.view', 'ours.push', 'ours.weather', 'ours.pape
 const FORMAT = 1;
 class Bad extends Error {}
 
-const photosOf = (rec) => [...new Set(Object.entries(rec).filter(([id, r]) => id[0] === 'e' && !r.del?.[0]).flatMap(([, r]) => (r.ph?.[0] || '').split(',')).filter(Boolean))];
+const photosOf = (rec) => [...new Set(Object.entries(rec).filter(([id, r]) => 'eitu'.includes(id[0]) && !r.del?.[0]).flatMap(([, r]) => (r.ph?.[0] || '').split(',')).filter(Boolean))];
 
 /* ---------- Making the file ---------- */
 export async function make(progress = () => {}) {

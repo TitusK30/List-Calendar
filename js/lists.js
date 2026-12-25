@@ -4,6 +4,8 @@
 import * as S from './store.js';
 import { $, h, icon, field, clearable, toast, sheet, closeSheet, swipeRow, closeRow, rows, reorder, party, animate, buzz } from './ui.js';
 import { count, removeWithUndo, isLit, light } from './common.js';
+import * as P from './photos.js';
+import { viewer } from './us.js';
 import { PALETTE } from './cats.js';
 import { itemPic, listPic, PICKS } from './pics.js';
 
@@ -36,6 +38,9 @@ function nameKey(t) {
 }
 // The item's own store, or the one it was last bought from. '' is any store.
 const storeOf = (i) => { const id = i.st ?? S.get(nameKey(i.t))?.st ?? ''; return S.get(id)?.name && !S.get(id).del ? id : ''; };
+
+// The item's own photos, or the ones it had the last time it was bought.
+const photosOf = (i) => i.ph ?? (i.id[0] === 'i' ? S.get(nameKey(i.t))?.ph : '') ?? '';
 
 // Sets an item's store, and remembers it for next time.
 const moveTo = (it, st) => { S.set(nameKey(it.t), { t: it.t, st }); return { st }; };
@@ -195,8 +200,9 @@ function headRow(it) {
 
 function itemRow(it) {
   const text = h('span'), note = h('small'), pic = h('i.pic', { 'aria-hidden': 'true' }), many = h('b.many'), flag = h('i.urgent', { role: 'img', 'aria-label': 'Urgent' }, '!'), tick = h('button.tick', { role: 'checkbox', onclick: toggle }, h('i', null, icon('check')));
+  const img = h('img', { alt: '' }), thumb = h('button.thumb', { onclick: () => (row.classList.contains('open') ? closeRow() : viewer(photosOf(S.get(it.key)).split(',')[0])) }, img);
   const name = h('button.name', { onclick: () => { if (row.classList.contains('open')) closeRow(); else if (shopping) toggle(); else open(); } }, h('div', null, text, note));
-  const face = h('div.face1', null, tick, pic, name, many, flag);
+  const face = h('div.face1', null, tick, thumb, pic, name, many, flag);
   const row = h('div.row.it', null, face);
   const open = () => editItem(S.get(it.key));
   let wait;
@@ -224,7 +230,11 @@ function itemRow(it) {
     text.textContent = it.t;
     note.textContent = it.n || '';
     note.hidden = !it.n;
-    pic.textContent = prefs.pics ? itemPic(words(it.t)) : '';
+    const ph = photosOf({ ...it, id: it.key }).split(',')[0];
+    thumb.hidden = !ph;
+    thumb.setAttribute('aria-label', `Photo of ${it.t}`);
+    if (ph) P.show(img, ph);
+    pic.textContent = prefs.pics && !ph ? itemPic(words(it.t)) : '';
     pic.hidden = !pic.textContent;
     many.textContent = it.q > 1 ? `×${it.q}` : '';
     many.hidden = !(it.q > 1);
@@ -340,6 +350,8 @@ function editItem(it) {
   let q = Math.max(1, it.q || 1);
   const n = h('b', { 'aria-live': 'polite' }, String(q)), by = (d) => { const to = Math.max(1, Math.min(99, q + d)); if (to === q) return; q = to; n.textContent = String(q); less.disabled = q === 1; buzz(5); animate(n, [{ transform: `translateY(${d * 9}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220); };
   const less = h('button.round', { 'aria-label': 'One fewer', disabled: q === 1, onclick: () => by(-1) }, icon('minus'));
+  const had = photosOf(it), shots = P.strip(had, { view: viewer, label: 'Add a photo', changed: () => { save.disabled = shots.busy(); } });
+  const save = h('button.main', { type: 'submit', form: 'itemform' }, 'Save');
   let home = it.l || '';
   const places = [{ id: '', name: 'Buy list' }, ...lists()], where = h('span.val', null, places.find((g) => g.id === home)?.name);
   const homes = h('div.pickshop', { hidden: true }, h('div.chips', { role: 'group', 'aria-label': 'List' }, places.map((g) => h('button.chip', { 'aria-pressed': String(g.id === home), onclick: (e) => {
@@ -351,20 +363,25 @@ function editItem(it) {
   sheet('Edit item', h('form.stack', { id: 'itemform', onsubmit: (e) => {
     e.preventDefault();
     const t = f.input.value.trim();
+    if (shots.busy()) return;
     closeSheet();
     if (!t) return;
     const change = { t, u: urgent.checked ? 1 : 0, q: q > 1 ? q : 0, n: note.input.value.trim() };
+    if (shots.value() !== had || had) change.ph = shots.value();
+    if (change.ph) P.share();
     if (home !== (it.l || '')) return relocate(it, change, home);
     if (store?.changed()) Object.assign(change, moveTo({ t }, store.value()));
     S.set(it.id, change);
+    // Remembered by name, so it is there the next time too.
+    if (buyable && shots.value() !== had) S.set(nameKey(t), { t, ph: shots.value() });
     if (buyable && usual.checked !== was) S.set(nameKey(t), { t, p: usual.checked ? 1 : 0 });
-  } }, f.wrap,
+  } }, f.wrap, shots.row,
   h('div.group', null, h('div.line.howmany', null, h('span', null, 'How many'), less, n, h('button.round', { 'aria-label': 'One more', onclick: () => by(1) }, icon('plus'))),
     h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent),
     buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more,
     places.length > 1 && unfold('list', 'List', where, homes), places.length > 1 && homes),
   note.wrap),
-  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), h('button.main', { type: 'submit', form: 'itemform' }, 'Save')] });
+  { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), save] });
 }
 // Items on the buy list and on other lists are different records, so moving makes a new one.
 function relocate(it, change, l) {

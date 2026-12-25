@@ -186,33 +186,13 @@ function editEvent(ev, start, saved, back) {
   title.input.addEventListener('input', listen);
 
   /* Photos */
-  let ids = (v.ph || '').split(',').filter(Boolean), busy = 0;
-  const shots = h('div.shotrow');
-  const pickPhoto = h('input', { type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'Add a photo', onchange: async () => {
-    const files = [...pickPhoto.files].slice(0, 4 - ids.length);
-    pickPhoto.value = '';
-    for (const f of files) {
-      busy++; drawShots();
-      try { ids.push(await P.add(f)); } catch { toast('That photo couldn’t be added'); }
-      busy--; drawShots();
-    }
-  } });
-  const adder = h('label.addshot', null, icon('photo'), h('span', null, 'Photo'), pickPhoto);
-  const drawShots = () => {
-    adder.hidden = ids.length + busy >= 4;
-    shots.replaceChildren(...ids.map((id) => h('div.shot', null,
-      h('button', { 'aria-label': 'View photo', onclick: () => Us.viewer(id) }, P.show(h('img', { alt: '' }), id)),
-      h('button.round.small', { 'aria-label': 'Remove photo', onclick: () => { ids = ids.filter((x) => x !== id); drawShots(); } }, icon('x')))),
-    ...Array.from({ length: busy }, () => h('div.shot.wait')), adder);
-    save.disabled = busy > 0 || !title.input.value.trim();
-  };
-  drawShots();
+  const shots = P.strip(v.ph, { view: Us.viewer, changed: () => { save.disabled = shots.busy() || !title.input.value.trim(); } });
   const cd = h('input.switch', { type: 'checkbox', role: 'switch', checked: !!v.cd, 'aria-label': 'Count down' });
 
   const submit = (e) => {
     e.preventDefault();
     const t = (said?.title || title.input.value).trim();
-    if (!t || busy) return;
+    if (!t || shots.busy()) return;
     const none = open && !all.checked, s = sd.value || v.s, end = !none && ed.value > s ? ed.value : s;
     let stop = (!none && et.value) || st.value;
     if (end === s && stop < st.value) stop = st.value;
@@ -221,15 +201,15 @@ function editEvent(ev, start, saved, back) {
     if (saved) go('cal');
     Cal.reveal(v.c);
     if (tab === 'cal' && s !== Cal.selected() && !D.occurrence({ ...v, s, e: end }, Cal.selected())) Cal.pick(s);
-    S.set(id, { t, c: v.c, s, e: end, a: all.checked ? 1 : 0, st: st.value, et: stop, r: v.r, n: note.input.value.trim(), cd: cd.checked ? 1 : 0, ph: ids.join(',') });
-    if (ids.length) P.flush().then((e) => { if (e === 'full') toast('The shared photo space is full'); });
+    S.set(id, { t, c: v.c, s, e: end, a: all.checked ? 1 : 0, st: st.value, et: stop, r: v.r, n: note.input.value.trim(), cd: cd.checked ? 1 : 0, ph: shots.value() });
+    if (shots.value()) P.share();
     saved?.();
     buzz();
   };
 
   // What most plans don't need stays folded away until it is used.
   const extra = h('div.stack', { hidden: !(v.r || v.cd || v.n || v.ph) },
-    repeat, h('div.group', null, h('label.line', null, icon('flag'), h('span', null, 'Count down to it'), cd)), note.wrap, shots);
+    repeat, h('div.group', null, h('label.line', null, icon('flag'), h('span', null, 'Count down to it'), cd)), note.wrap, shots.row);
   const more = h('button.plain.soft.unfold', { 'aria-expanded': String(!extra.hidden), onclick: () => {
     const open = extra.hidden;
     buzz(5);

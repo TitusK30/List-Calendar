@@ -498,11 +498,10 @@ function planCard(o, from) {
       ev.r && fact('again', REPEAT[ev.r]),
       ev.n && fact('note', ev.n)),
     photos.length > 0 && h(`div.shots${photos.length > 1 ? '.many' : ''}`, null, photos.map((id) => h('button', { 'aria-label': 'View photo', onclick: () => hooks.photo(id) }, P.show(h('img', { alt: '' }), id)))),
-    h('button.main', { onclick: () => hooks.edit(S.get(ev.id), null, null, () => planCard(o, from)) }, 'Edit'),
-    h('div.twobtn', null,
-      h('button.plain.soft', { onclick: () => { const { id, del, cd, ...same } = S.get(ev.id); hooks.edit(null, same, null, () => planCard(o, from)); } }, 'Make a copy'),
-      h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete')),
-  ], { back });
+    h('button.plain.soft', { onclick: () => { const { id, del, cd, ...same } = S.get(ev.id); hooks.edit(null, same, null, () => planCard(o, from)); } }, 'Make a copy'),
+  ], { back, foot: [
+    h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(ev.id, ev.t); } }, 'Delete'),
+    h('button.main', { onclick: () => hooks.edit(S.get(ev.id), null, null, () => planCard(o, from)) }, 'Edit')] });
 }
 
 /* ---------- Holding a plan to move it ---------- */

@@ -120,7 +120,7 @@ export function welcomeStep(show, back) {
 export function page(back) {
   const err = h('p.error.center', { role: 'alert' });
   sheet('Backup', [
-    h('p', null, 'Saves everything to one file: plans, to-dos, lists, dinners, notes, photos, colors and your link to each other.'),
+    h('p', null, 'Saves everything to one file: plans, to-dos, lists, notes, photos, colors and your link to each other.'),
     h('button.main', { onclick: () => save(back) }, 'Export everything'),
     chooser('Restore from a file', 'plain.soft', (b) => sheet('Restore this backup?', confirm(b, 'This replaces what’s on this phone now.'), { back: () => page(back) }), err),
     err,

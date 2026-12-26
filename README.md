@@ -1,6 +1,6 @@
 # Ours
 
-A shared calendar, dinner plan and lists for two. It opens from a link, lives on the iPhone Home Screen, and links two phones with a six character join code. There are no accounts.
+A shared calendar, to-do list and lists for two. It opens from a link, lives on the iPhone Home Screen, and links two phones with a six character join code. There are no accounts.
 
 ## Put it on a phone
 
@@ -26,12 +26,11 @@ Set it up inside the Home Screen app, not in Safari, because the two keep separa
 - **Categories:** shared names and colors for plans and to-dos (`js/cats.js`).
 - **Notifications:** a switch for each kind (`js/notify.js`). The service sends them itself (`worker/push.js`): right away for what the other person adds, and from a check every five minutes for reminders.
 - **Backup:** one file with everything on the phone, its photos and its link to the other phone, and the way back (`js/backup.js`). Whoever has the file can open the shared space.
-- **Dinners:** the next two weeks, one record per night (`js/dinners.js`).
-- **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent. Items can have an amount, a note and photos (remembered by name for next time), and each list has its own picture and color. Swipe right to check off, swipe left to delete, hold to move. Shop opens a full-screen shopping view. The small food pictures come from words in `js/pics.js`.
-- **Search:** one box for plans, to-dos, list items, dinners, love notes, date ideas and photos (`js/search.js`). It forgives one wrong letter and understands a day such as "Dec 25".
+- **Lists:** the buy list and any extra lists (`js/lists.js`). The buy list is one plain list until an item is given a store. Then it is split by store. Items can be marked urgent. Each item gets an emoji from its words (`js/pics.js`), which can be changed or removed. Items can have an amount, a note and photos (remembered by name for next time), and each list has its own picture and color. Swipe right to check off, swipe left to delete, hold to move. Shop opens a full-screen shopping view.
+- **Search:** one box for plans, to-dos, list items, love notes, date ideas and photos (`js/search.js`). It forgives one wrong letter and understands a day such as "Dec 25".
 - **The faces in the corner:** love notes, date night jar, memories, colors, linking (`js/us.js`).
 
-Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `s` store, `d` dinner, `u` what we know about an item by name, `l` love note, `j` date idea, `c` category, `k` to-do, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.
+Record ids start with a letter for their kind: `e` plan, `i` buy list item, `t` item on another list, `g` list, `s` store, `d` dinner (no longer shown, kept as saved), `u` what we know about an item by name, `l` love note, `j` date idea, `c` category, `k` to-do, `m` person, `p` shared setting, `b` photo. Photos live in their own table, not in the synced records.
 
 ## Releasing
 

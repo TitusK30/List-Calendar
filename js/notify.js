@@ -91,7 +91,7 @@ export function page(back) {
     h('h3', null, 'Reminders'),
     h('div.group', null, toggle('plans', 'Plans', 'Before a plan starts', lead), lead),
     h('div.group', null, toggle('tasks', 'To-dos', 'When one with a time is due'),
-      toggle('morning', 'Today at a glance', 'Plans, to-dos and dinner', hour), hour),
+      toggle('morning', 'Today at a glance', 'Plans and to-dos', hour), hour),
     h('h3', null, `From ${name}`),
     h('div.group', null, toggle('love', 'Love notes', 'When one is left for you'),
       toggle('added', 'New plans', 'Added to the calendar'),

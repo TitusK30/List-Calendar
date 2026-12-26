@@ -1,11 +1,10 @@
-// One box that finds anything: plans, to-dos, list items, dinners, notes, ideas and photos.
+// One box that finds anything: plans, to-dos, list items, notes, ideas and photos.
 import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
 import * as Cal from './calendar.js';
 import * as Todos from './todos.js';
 import * as Lists from './lists.js';
-import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import { h, icon, field, sheet, closeSheet } from './ui.js';
 import { colorVar, colorName, count, dayLabel, dayOf } from './common.js';
@@ -45,11 +44,6 @@ function everything() {
     if (about) add('item', { id: i.id, t: i.t, n: i.n, tags: `${about.list} ${about.store}`, past: !!i.got, photos: about.photos, says: [about.list, about.store, i.got && 'Got it'] });
   }
   for (const g of Lists.lists()) add('list', { id: g.id, t: g.name, says: [count(S.all('t').filter((i) => i.l === g.id && i.t).length, 'item')] });
-  for (const m of S.all('d')) {
-    if (!m.t) continue;
-    const day = m.id.slice(2).replace(/(....)(..)(..)/, '$1-$2-$3');
-    add('dinner', { id: m.id, t: m.t, n: (m.g || '').split('\n').filter(Boolean).join(', '), day, past: day < now, says: [label(day)] });
-  }
   // A note that is still waiting to be opened stays a surprise.
   for (const l of S.all('l')) if (l.t && (l.seen || Us.mine(l))) add('note', { id: l.id, t: l.t, tags: l.n || '', day: dayOf(l.at), past: true, says: [Us.mine(l) ? 'From you' : `From ${l.n}`, label(dayOf(l.at))] });
   for (const j of S.all('j')) if (j.t && !j.used) add('idea', { id: j.id, t: j.t, says: ['In the date night jar'] });
@@ -111,7 +105,7 @@ function marked(text, typed) {
   return [...out, text.slice(from)].filter((x) => x !== '');
 }
 
-const KINDS = [['plan', 'Plans', 'cal'], ['todo', 'To do', 'todo'], ['item', 'Lists', 'bag'], ['dinner', 'Dinners', 'fork'], ['note', 'Love notes', 'heart'], ['idea', 'Date ideas', 'jar']];
+const KINDS = [['plan', 'Plans', 'cal'], ['todo', 'To do', 'todo'], ['item', 'Lists', 'bag'], ['note', 'Love notes', 'heart'], ['idea', 'Date ideas', 'jar']];
 
 export function open(start = '') {
   const f = field({ placeholder: 'Plans, items, notes, photos', 'aria-label': 'Search everything', type: 'search', value: start, maxLength: 80, enterkeyhint: 'search', autocapitalize: 'off', autocorrect: 'off', spellcheck: false });
@@ -129,7 +123,6 @@ export function open(start = '') {
     shell.show(x.id);
     if (k === 'e') Cal.card(x.id, again);
     else if (k === 'k') Todos.edit(S.get(x.id), {}, again);
-    else if (k === 'd') Dinners.edit(x.day, again);
     else Lists.editItem(S.get(x.id), again);
   }
   const row = (x, ic, typed) => {
@@ -147,7 +140,7 @@ export function open(start = '') {
     const typed = split(f.input.value);
     if (!typed.length) {
       const latest = shots(everything().filter((x) => x.photos.length).sort((a, b) => b.day.localeCompare(a.day)));
-      return found.replaceChildren(h('p.hint', null, 'Finds plans, to-dos, list items, dinners, love notes, date ideas and photos. A day works too, like “Dec 25”.'), ...(latest || []));
+      return found.replaceChildren(h('p.hint', null, 'Finds plans, to-dos, list items, love notes, date ideas and photos. A day works too, like “Dec 25”.'), ...(latest || []));
     }
     const hits = find(typed).sort(order), parts = [];
     for (const [kind, name, ic] of KINDS) {

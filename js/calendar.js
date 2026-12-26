@@ -4,7 +4,6 @@
 import * as D from './dates.js';
 import * as S from './store.js';
 import * as P from './photos.js';
-import * as Dinners from './dinners.js';
 import * as Cats from './cats.js';
 import * as Todos from './todos.js';
 import * as Weather from './weather.js';
@@ -143,18 +142,17 @@ function monthPanel(at, evs) {
 
 /* ---------- Week ---------- */
 const clock = ({ ev, n, span }) => (ev.a || (n > 0 && n < span) ? '' : n === 0 ? D.short(ev.st) : `until ${D.short(ev.et)}`);
-const taskLine = (k) => h('button.wmeal.wtask', { '--c': taskColor(k), 'data-id': k.id, onclick: () => Todos.edit(S.get(k.id)) }, h('i'), h('span', null, k.t), k.st && h('small', null, D.short(k.st)));
+const taskLine = (k) => h('button.wtask', { '--c': taskColor(k), 'data-id': k.id, onclick: () => Todos.edit(S.get(k.id)) }, h('i'), h('span', null, k.t), k.st && h('small', null, D.short(k.st)));
 function weekPanel(at, evs) {
   const from = weekOf(at), now = D.today();
   return h('div.weekview.scroll', null, Array.from({ length: 7 }, (_, i) => {
-    const d = D.add(from, i), list = D.eventsOn(evs, d), meal = Dinners.dinner(d), tasks = dueOn(d);
+    const d = D.add(from, i), list = D.eventsOn(evs, d), tasks = dueOn(d);
     return h(`div.wday${d === now ? '.now' : d < now ? '.past' : ''}`, { 'data-d': d },
       h('button.wdate', { 'aria-label': dayName(d, list.length), onclick: (e) => { day = d; setMode('day', e.currentTarget); } }, h('small', null, D.fmt(d, { weekday: 'short' })), h('b', null, String(D.dom(d))), Weather.small(d)),
       h('div.wlist', null,
         list.map((o) => h(`button.wev${isLit(o.ev.id) ? '.glow' : ''}`, { '--c': colorVar(o.ev.c), 'data-id': o.ev.id, onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, clock(o)))),
         tasks.map(taskLine),
-        meal && h('button.wmeal', { onclick: () => Dinners.edit(d) }, icon('fork'), h('span', null, meal.t)),
-        h('button.wadd', { 'aria-label': `Add to ${D.fmt(d, LONG)}`, onclick: () => hooks.edit(null, { s: d, e: d }) }, !list.length && !meal && !tasks.length && icon('plus'))));
+        h('button.wadd', { 'aria-label': `Add to ${D.fmt(d, LONG)}`, onclick: () => hooks.edit(null, { s: d, e: d }) }, !list.length && !tasks.length && icon('plus'))));
   }));
 }
 
@@ -173,7 +171,7 @@ function weekStrip(at, evs, onpick) {
 }
 const skyLine = (d) => { const c = Weather.card(d); return c && h('div.skyline', null, c); };
 function dayPanel(at, evs) {
-  const list = D.eventsOn(evs, at), now = D.today(), meal = Dinners.dinner(at), tasks = dueOn(at);
+  const list = D.eventsOn(evs, at), now = D.today(), tasks = dueOn(at);
   const whole = list.filter((o) => o.ev.a || (o.n > 0 && o.n < o.span)), timed = list.filter((o) => !whole.includes(o));
   const blocks = timed.map((o) => {
     const a = o.n > 0 ? 0 : mins(o.ev.st), b = o.n < o.span ? 1440 : mins(o.ev.et || o.ev.st);
@@ -203,10 +201,9 @@ function dayPanel(at, evs) {
   }, h('strong', null, b.o.ev.t), h('small', null, when(b.o)))),
   at === now && h('i.nowline', { style: `top:${nowMins() / 60 * HOUR}px` }, h('b', null, D.time(hhmm(nowMins())).replace(/\s?[AP]M$/i, ''))));
   const view = h('div.dayview', null, weekStrip(at, evs), skyLine(at),
-    (whole.length > 0 || meal || tasks.length > 0) && h('div.whole', null,
+    (whole.length > 0 || tasks.length > 0) && h('div.whole', null,
       whole.map((o) => h('button.wev', { '--c': colorVar(o.ev.c), onclick: () => planCard(o) }, h('span', null, o.ev.t), h('small', null, when(o)))),
-      tasks.map(taskLine),
-      meal && h('button.wmeal', { onclick: () => Dinners.edit(at) }, icon('fork'), h('span', null, meal.t))),
+      tasks.map(taskLine)),
     h('div.scroll.hours', null, board));
   view.start = blocks.length ? Math.max(Math.min(blocks[0].a, at === now ? nowMins() : 1440), at === now ? nowMins() - 2 * 60 : 0) : at === now ? nowMins() : 8 * 60;
   return view;
@@ -410,12 +407,6 @@ function eventRow(it) {
   };
   return row;
 }
-function mealLine(el, d) {
-  const meal = Dinners.dinner(d);
-  el.hidden = !meal;
-  el.onclick = () => Dinners.edit(d);
-  if (meal) el.replaceChildren(icon('fork'), h('span', null, meal.t));
-}
 
 // Below the dots: the picked day, countdowns, and what is coming up.
 function agenda(still) {
@@ -424,7 +415,6 @@ function agenda(still) {
   rows($('#dayrows'), list.map((o) => ({ key: `${o.ev.id}@${day}`, o })), eventRow, still);
   Todos.fill($('#daytasks'), day, still);
   $('#dayempty').hidden = !!list.length || !!Todos.due(day).length;
-  mealLine($('#daymeal'), day);
   $('#daysky').replaceChildren(...[Weather.card(day)].filter(Boolean));
 
   const seen = new Set(list.map((o) => o.ev.id));
@@ -457,7 +447,7 @@ const mark = (d) => { for (const c of document.querySelectorAll('#track .cell'))
 let opened = null, day1 = '';
 function daySheet(d) {
   day1 = d;
-  const far = D.diff(D.today(), d), sky = h('div.sky'), list = h('div.rows'), todo = h('div.rows'), none = h('div.calm', null, h('p', null, far < 0 ? 'Nothing was planned.' : 'A free day. Nothing planned yet.')), meal = h('button.mealline');
+  const far = D.diff(D.today(), d), sky = h('div.sky'), list = h('div.rows'), todo = h('div.rows'), none = h('div.calm', null, h('p', null, far < 0 ? 'Nothing was planned.' : 'A free day. Nothing planned yet.'));
   const strip = h('div.hop'), to = (n) => { buzz(5); daySheet(D.add(d, n)); animate($('.hop'), [{ opacity: 0, transform: `translateX(${n > 0 ? 40 : -40}px)` }, { opacity: 1, transform: 'none' }], 340); };
   drag(strip, { move: ({ dx }) => { strip.style.transform = `translateX(${dx * .5}px)`; }, end: ({ dx, vx }) => { strip.style.transform = ''; if (Math.abs(dx) > 60 || Math.abs(vx) > .35) to(dx < 0 ? 7 : -7); } });
   const away = far === 0 ? 'Today' : far === 1 ? 'Tomorrow' : far === -1 ? 'Yesterday' : far > 0 ? `In ${far} days` : `${-far} days ago`;
@@ -467,10 +457,9 @@ function daySheet(d) {
     rows(list, now.map((o) => ({ key: `${o.ev.id}@${d}`, o })), eventRow, still);
     Todos.fill(todo, d, still);
     sky.replaceChildren(...[Weather.card(d, () => daySheet(d))].filter(Boolean));
-    none.hidden = !!now.length || !!Todos.due(d).length || !!Dinners.dinner(d);
-    mealLine(meal, d);
+    none.hidden = !!now.length || !!Todos.due(d).length;
   };
-  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [h('p.away', null, `${away} · Week ${weekNumber(d)}`), strip, sky, meal, list, todo, none,
+  sheet(D.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), [h('p.away', null, `${away} · Week ${weekNumber(d)}`), strip, sky, list, todo, none,
     h('div.twobtn.wide', null, h('button.main', { onclick: () => hooks.edit(null, { s: d, e: d }, null, () => daySheet(d)) }, 'Add a plan'), h('button.plain.soft', { onclick: () => Todos.edit(null, { s: d }) }, 'Add a to-do')),
     h('button.plain', { onclick: () => { closeSheet(); day = d; setMode('day'); } }, 'See it by the hour')], { closed: () => { if (opened === mine) { opened = null; mark(''); } } });
   opened = mine;

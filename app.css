@@ -159,9 +159,9 @@ h1 { flex: 1; font-size: 31px; line-height: 1.15; letter-spacing: -.02em; }
 .wev:active { transform: scale(.98); }
 .wev span { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
 .wev small { font-size: 13.5px; color: color-mix(in srgb, var(--ink) 78%, transparent); flex: none; max-width: 55%; text-align: right; }
-.wmeal { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px; font-size: 15px; color: var(--dim); text-align: left; }
-.wmeal svg { width: 16px; color: var(--accent); flex: none; }
-.wmeal span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wtask { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px; font-size: 15px; color: var(--dim); text-align: left; }
+.wtask svg { width: 16px; color: var(--accent); flex: none; }
+.wtask span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wadd { flex: 1; min-height: 14px; display: flex; align-items: center; color: color-mix(in srgb, var(--dim) 65%, transparent); }
 .wadd svg { width: 17px; }
 .wadd:active { transform: none; opacity: .5; }
@@ -449,7 +449,7 @@ nav > * { pointer-events: auto; box-shadow: 0 6px 24px rgb(20 40 35 / .13), 0 0 
 .tabs button { flex: 1; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--dim); font-size: 13px; font-weight: 600; position: relative; }
 .tabs button[aria-selected=true] { color: var(--accent); }
 .tabs svg { width: 21px; }
-#thumb { position: absolute; inset: 5px auto 5px 5px; width: calc((100% - 10px) / 4); border-radius: calc(17px * var(--r)); background: var(--soft); transition: transform .45s var(--spring); }
+#thumb { position: absolute; inset: 5px auto 5px 5px; width: calc((100% - 10px) / 3); border-radius: calc(17px * var(--r)); background: var(--soft); transition: transform .45s var(--spring); }
 #plus { width: 60px; border-radius: calc(22px * var(--r)); background: var(--btn) var(--bg); color: var(--btn-ink); display: grid; place-items: center; }
 nav > #plus { box-shadow: var(--btn-shadow), 0 6px 24px rgb(20 40 35 / .13); }
 #plus svg { width: 26px; stroke-width: 2.4; }
@@ -587,13 +587,10 @@ button.line:active { transform: none; opacity: .55; }
 #newsopen i { width: 8px; height: 8px; border-radius: 50%; background: var(--mate); flex: none; }
 #newsopen span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Countdowns, photos and dinner on the calendar */
+/* Countdowns and photos on the calendar */
 .ev .left { flex: none; min-width: 46px; text-align: center; font-size: 13px; line-height: 1.15; color: var(--dim); }
 .ev .left b { display: block; font-size: 25px; font-weight: 700; color: color-mix(in srgb, var(--c) 72%, var(--ink)); font-variant-numeric: tabular-nums; }
 .thumb { width: 44px; height: 44px; border-radius: calc(11px * var(--r)); object-fit: cover; flex: none; background: var(--soft); }
-.mealline { display: flex; align-items: center; gap: 9px; min-height: 44px; margin-top: -6px; padding: 0 2px; color: var(--dim); font-size: 16px; text-align: left; max-width: 100%; }
-.mealline svg { width: 18px; flex: none; color: var(--accent); }
-.mealline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heard { display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 17px; margin-top: -6px; color: var(--accent); font-size: 15px; }
 .heard > span { flex: 1; overflow-wrap: anywhere; }
 .heard b { display: block; font-weight: 650; }
@@ -607,23 +604,6 @@ button.line:active { transform: none; opacity: .55; }
 .addshot { display: grid; place-content: center; justify-items: center; gap: 2px; color: var(--dim); font-size: 13px; font-weight: 550; cursor: pointer; }
 .addshot svg { width: 24px; color: var(--accent); }
 .addshot input { position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 0; }
-
-/* Dinners */
-#sendall { margin: 2px 0 6px; }
-.night .face1 { box-shadow: inset 0 0 0 1px var(--line); min-height: 62px; padding-right: 8px; }
-.night .what { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 0; text-align: left; }
-.night .what:active { transform: none; }
-.night .what div { flex: 1; }
-.night .date { width: 60px; flex: none; text-align: center; line-height: 1.15; border-right: 1px solid var(--line); }
-.night .date b { display: block; font-size: 20px; font-weight: 600; }
-.night small { font-size: 13.5px; color: var(--dim); display: block; }
-.night strong { font-weight: 600; display: block; overflow-wrap: anywhere; }
-.night.now .date, .night.now .date small { color: var(--accent); }
-.night.blank .face1 { background: none; }
-.night.blank strong { color: var(--dim); font-weight: 450; }
-.bag { width: 44px; height: 44px; border-radius: calc(14px * var(--r)); display: grid; place-items: center; background: var(--soft); color: var(--accent); flex: none; }
-.bag svg { width: 21px; }
-.bag.sent { background: none; }
 
 /* Notes, jar and memories */
 .area { align-items: flex-start; }
@@ -800,6 +780,16 @@ i.pic { font-style: normal; font-size: 20px; line-height: 1; width: 25px; text-a
 .it .thumb img.in { opacity: 1; }
 .got .thumb { opacity: .5; }
 .shopping .it .thumb { width: 60px; height: 60px; }
+
+.named { display: flex; gap: 9px; }
+.named .field { flex: 1; min-width: 0; }
+.emoji { width: 54px; height: 54px; flex: none; display: grid; place-items: center; font-size: 27px; line-height: 1; border-radius: calc(17px * var(--r)); background: var(--soft); position: relative; }
+.emoji svg { width: 25px; color: var(--dim); }
+.emoji[aria-expanded=true] { box-shadow: 0 0 0 2px var(--accent); }
+.emojis { background: var(--soft); border-radius: calc(20px * var(--r)); padding: 12px; }
+.emojis .picks { max-height: 206px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
+.emojis .picks:empty::after { content: 'None by that name. You can type any emoji from your keyboard.'; grid-column: 1 / -1; padding: 8px 4px; font-size: 15px; color: var(--dim); }
+.picks [aria-pressed=true] { background: var(--bg); box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* Shopping mode */
 #shopbar { display: none; padding: 14px var(--side) 12px; flex: none; }

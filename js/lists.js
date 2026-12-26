@@ -7,7 +7,7 @@ import { count, removeWithUndo, isLit, light } from './common.js';
 import * as P from './photos.js';
 import { viewer } from './us.js';
 import { PALETTE } from './cats.js';
-import { itemPic, listPic, PICKS } from './pics.js';
+import { itemPic, listPic, pictures, typedEmoji, PICKS } from './pics.js';
 
 let openList = ''; // '' is the buy list
 let shell = { visible: () => false, header() {}, render() {} };
@@ -41,6 +41,12 @@ const storeOf = (i) => { const id = i.st ?? S.get(nameKey(i.t))?.st ?? ''; retur
 
 // The item's own photos, or the ones it had the last time it was bought.
 const photosOf = (i) => i.ph ?? (i.id[0] === 'i' ? S.get(nameKey(i.t))?.ph : '') ?? '';
+
+// The emoji someone chose for an item: '' leaves it to the words, NONE means no emoji.
+// Like the store and photos, it is remembered by name.
+const NONE = '-';
+const chosen = (i) => i.pi ?? (i.id[0] === 'i' ? S.get(nameKey(i.t))?.pi : '') ?? '';
+const emojiOf = (i) => { const own = chosen(i); return own === NONE ? '' : own || (prefs.pics ? itemPic(words(i.t)) : ''); };
 
 // Sets an item's store, and remembers it for next time.
 const moveTo = (it, st) => { S.set(nameKey(it.t), { t: it.t, st }); return { st }; };
@@ -92,11 +98,6 @@ function put(l, text) {
   const id = S.newId(l ? 't' : 'i');
   S.set(id, { t, ord: topOrd(l), got: 0, ...(q && { q }), ...(l && { l }) });
   return { id };
-}
-export function buy(names) {
-  let n = 0;
-  S.batch(() => { for (const t of names) { const r = put('', t); if (r && !r.already) n++; } });
-  return n;
 }
 
 // Tapping + on a store sends what gets typed next to that store.
@@ -240,7 +241,7 @@ function itemRow(it) {
     thumb.hidden = !ph;
     thumb.setAttribute('aria-label', `Photo of ${it.t}`);
     if (ph) P.show(img, ph);
-    pic.textContent = prefs.pics && !ph ? itemPic(words(it.t)) : '';
+    pic.textContent = ph ? '' : emojiOf({ ...it, id: it.key });
     pic.hidden = !pic.textContent;
     many.textContent = it.q > 1 ? `×${it.q}` : '';
     many.hidden = !(it.q > 1);
@@ -358,6 +359,7 @@ export function editItem(it, back) {
   const less = h('button.round', { 'aria-label': 'One fewer', disabled: q === 1, onclick: () => by(-1) }, icon('minus'));
   const had = photosOf(it), shots = P.strip(had, { view: viewer, label: 'Add a photo', changed: () => { save.disabled = shots.busy(); } });
   const save = h('button.main', { type: 'submit', form: 'itemform' }, 'Save');
+  const emoji = emojiChoice(it, f.input);
   let home = it.l || '';
   const places = [{ id: '', name: 'Buy list' }, ...lists()], where = h('span.val', null, places.find((g) => g.id === home)?.name);
   const homes = h('div.pickshop', { hidden: true }, h('div.chips', { role: 'group', 'aria-label': 'List' }, places.map((g) => h('button.chip', { 'aria-pressed': String(g.id === home), onclick: (e) => {
@@ -375,19 +377,62 @@ export function editItem(it, back) {
     const change = { t, u: urgent.checked ? 1 : 0, q: q > 1 ? q : 0, n: note.input.value.trim() };
     if (shots.value() !== had || had) change.ph = shots.value();
     if (change.ph) P.share();
+    if (emoji.changed()) change.pi = emoji.value();
     if (home !== (it.l || '')) return relocate(it, change, home);
     if (store?.changed()) Object.assign(change, moveTo({ t }, store.value()));
     S.set(it.id, change);
     // Remembered by name, so it is there the next time too.
     if (buyable && shots.value() !== had) S.set(nameKey(t), { t, ph: shots.value() });
+    if (buyable && emoji.changed()) S.set(nameKey(t), { t, pi: emoji.value() });
     if (buyable && usual.checked !== was) S.set(nameKey(t), { t, p: usual.checked ? 1 : 0 });
-  } }, f.wrap, shots.row,
+  } }, h('div.named', null, emoji.face, f.wrap), emoji.more, shots.row,
   h('div.group', null, h('div.line.howmany', null, h('span', null, 'How many'), less, n, h('button.round', { 'aria-label': 'One more', onclick: () => by(1) }, icon('plus'))),
     h('label.line', null, h('i.urgent', { 'aria-hidden': 'true' }, '!'), h('span', null, 'Urgent'), urgent),
     buyable && h('label.line.usual', null, icon('star'), h('span', null, was ? 'In your usuals' : 'Add to usuals'), usual), store && store.line, store && store.more,
     places.length > 1 && unfold('list', 'List', where, homes), places.length > 1 && homes),
   note.wrap),
   { foot: [h('button.plain.soft.warn', { onclick: () => { closeSheet(); removeWithUndo(it.id, it.t); } }, 'Delete'), save], back });
+}
+// The emoji beside the name. Tapping it opens the choices: automatic, none, or any emoji.
+function emojiChoice(it, name) {
+  const had = chosen(it), auto = () => itemPic(words(name.value));
+  let now = had;
+  const face = h('button.emoji', { 'aria-expanded': 'false', onclick: () => {
+    const open = more.hidden;
+    more.hidden = !open;
+    face.setAttribute('aria-expanded', String(open));
+    buzz(5);
+    if (open) { name.blur(); animate(more, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], 280); }
+  } });
+  const byWord = h('button.chip', { onclick: () => pick('') }), none = h('button.chip', { onclick: () => pick(NONE) }, 'No emoji');
+  const find = field({ placeholder: 'Search, or type any emoji', 'aria-label': 'Find an emoji', maxLength: 40, enterkeyhint: 'done', autocapitalize: 'off' });
+  const grid = h('div.picks', { role: 'group', 'aria-label': 'Emojis' });
+  const more = h('div.pickshop.emojis', { hidden: true }, h('div.chips', null, byWord, none), find.wrap, grid);
+  const show = () => {
+    const seen = now === NONE ? '' : now || auto();
+    face.replaceChildren(seen || icon('smile'));
+    face.classList.toggle('none', !seen);
+    face.setAttribute('aria-label', seen ? `Emoji ${seen}. Change or remove` : 'Add an emoji');
+    byWord.replaceChildren(auto() ? `Automatic ${auto()}` : 'Automatic');
+    byWord.setAttribute('aria-pressed', String(!now));
+    none.setAttribute('aria-pressed', String(now === NONE));
+    for (const b of grid.children) b.setAttribute('aria-pressed', String(b.textContent === now));
+  };
+  const fill = () => { grid.replaceChildren(...pictures(find.input.value).map((p) => h('button', { onclick: () => pick(p) }, p))); grid.scrollTop = 0; show(); };
+  function pick(p) {
+    now = p;
+    buzz(5);
+    show();
+    animate(face, [{ transform: 'scale(.75)' }, { transform: 'none' }], 360);
+  }
+  find.input.addEventListener('input', () => {
+    const typed = typedEmoji(find.input.value);
+    if (typed) { find.input.value = ''; find.input.dispatchEvent(new Event('input')); find.input.blur(); pick(typed); } else fill();
+  });
+  find.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); find.input.blur(); } });
+  name.addEventListener('input', show);
+  fill();
+  return { face, more, value: () => now, changed: () => now !== had };
 }
 // Items on the buy list and on other lists are different records, so moving makes a new one.
 function relocate(it, change, l) {
@@ -461,7 +506,7 @@ function choose(id) {
 // Every list at a glance.
 export function overview() {
   const all = [{ id: '', name: 'Buy list' }, ...lists()];
-  const pics = h('input.switch', { type: 'checkbox', role: 'switch', checked: prefs.pics, 'aria-label': 'Pictures beside items', onchange: () => { prefer({ pics: pics.checked }); buzz(5); render(); } });
+  const pics = h('input.switch', { type: 'checkbox', role: 'switch', checked: prefs.pics, 'aria-label': 'Emojis beside items', onchange: () => { prefer({ pics: pics.checked }); buzz(5); render(); } });
   sheet('Your lists', [
     h('div.shelf', null, all.map((g) => {
       const some = itemsIn(g.id), left = some.filter((i) => !i.got).length;
@@ -469,7 +514,7 @@ export function overview() {
         h('i.pic', { 'aria-hidden': 'true' }, picOf(g)), h('strong', null, g.name), h('small', null, left ? `${left} left` : some.length ? 'All done' : 'Empty'),
         h('u', null, h('b', { style: `transform:scaleX(${some.length ? 1 - left / some.length : 0})` })));
     }), h('button.add', { onclick: () => newList(overview) }, icon('plus'), h('strong', null, 'New list'))),
-    h('div.group', null, h('label.line', null, h('span', null, 'Pictures beside items'), pics)),
+    h('div.group', null, h('label.line', null, h('span', null, 'Emojis beside items'), pics)),
   ]);
 }
 // The picture and color of a list, shown together so the choice is easy to see.

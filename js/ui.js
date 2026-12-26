@@ -31,7 +31,6 @@ const PATHS = {
   week: 'M5 6h14M5 12h14M5 18h14',
   hours: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.3l2.8 1.7',
   heart: 'M12 20.2S3.6 15.3 3.6 9.2A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.4 2.5c0 6.1-8.4 11-8.4 11z',
-  fork: 'M7 3.5v5a2.5 2.5 0 0 0 5 0v-5M9.5 3.5v17M17 20.5v-7h-2.2c0-5 .7-8.5 2.2-10z',
   jar: 'M7.5 3.5h9M8.5 3.5v3L6.3 9A3 3 0 0 0 5.5 11v6.5a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3V11a3 3 0 0 0-.8-2l-2.2-2.5v-3M9 14.5h.01M12.5 16.5h.01M14.5 13h.01',
   photo: 'M6.5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V7a2.5 2.5 0 0 1 2.5-2.5zM4.5 16l4.5-4.5 4 4 2.5-2.5 4 4M15 8.8h.01',
   pen: 'M5 19l1-4L16 5l3 3L9 18z',
@@ -49,6 +48,7 @@ const PATHS = {
   share: 'M12 15V3.5M8 7l4-4 4 4M7 11H5.5v9.5h13V11H17',
   minus: 'M5 12h14',
   list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  smile: 'M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4zM8.5 14a4.2 4.2 0 0 0 7 0M9.2 9.6h.01M14.8 9.6h.01',
   search: 'M10.8 4.5a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6zM15.4 15.4l4.6 4.6',
   square: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7',
 };
@@ -198,7 +198,7 @@ function setupSheet() {
   };
   el.addEventListener('touchstart', (e) => {
     const body = e.target.closest('.body');
-    t0 = body && e.touches.length === 1 && body.scrollTop <= 0 && !e.target.closest('textarea, input:focus') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    t0 = body && e.touches.length === 1 && body.scrollTop <= 0 && !(e.target.closest('.picks')?.scrollTop > 0) && !e.target.closest('textarea, input:focus') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
     on = false;
   }, { passive: true });
   el.addEventListener('touchmove', (e) => {
@@ -393,7 +393,7 @@ export function swipeRow(row, face, onDelete, can = () => true, { right, later }
     buzz(12);
     await slide(face, -row.offsetWidth - 20, 240);
     onDelete();
-    // A row that stays, such as an emptied dinner, slides back into view.
+    // A row that stays slides back into view.
     if (row.isConnected && !row.dataset.leaving) slide(face, 0).then(() => row.classList.remove('open', 'far'));
   };
   row.prepend(h('button.del', { 'aria-label': 'Delete', tabIndex: -1, onclick: run }, h('span', null, 'Delete')));

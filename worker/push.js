@@ -167,10 +167,8 @@ export function due(recs, phone, now) {
   }
   if (prefs.morning && ready(at(today, prefs.at), 12 * STEP)) {
     const plans = D.eventsOn(list(recs, 'e'), today).map(({ ev, n }) => (ev.a || !ev.st || n ? ev.t : `${D.short(ev.st)} ${ev.t}`));
-    const meal = recs[`d_${today.replaceAll('-', '')}`];
     const lines = [plans.length > 4 ? [...plans.slice(0, 4), `${plans.length - 4} more`].join(', ') : plans.join(', '),
-      mine.length === 1 ? `To do: ${mine[0].t}` : mine.length ? `${mine.length} to-dos` : '',
-      meal?.t && !meal.del ? `Dinner: ${meal.t}` : ''].filter(Boolean);
+      mine.length === 1 ? `To do: ${mine[0].t}` : mine.length ? `${mine.length} to-dos` : ''].filter(Boolean);
     if (lines.length) out.push([`today:${today}`, { title: `Today, ${D.fmt(today, { weekday: 'long', month: 'short', day: 'numeric' })}`, body: lines.join('\n'), tag: 'today', go: 'today' }]);
   }
   return out;
@@ -180,7 +178,7 @@ export async function tick(env, now = Date.now()) {
   const db = env.DB, all = await phones(db), spaces = new Map();
   for (const phone of all) {
     if (!phone.prefs.plans && !phone.prefs.tasks && !phone.prefs.morning) continue;
-    if (!spaces.has(phone.space)) spaces.set(phone.space, await records(db, phone.space, ['e', 'k', 'd', 'm']));
+    if (!spaces.has(phone.space)) spaces.set(phone.space, await records(db, phone.space, ['e', 'k', 'm']));
     for (const [key, msg] of due(spaces.get(phone.space), phone, now)) {
       const claim = db.prepare('INSERT INTO sent (token, what, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING what').bind(phone.token, key, now);
       if (!(await claim.first())) continue;

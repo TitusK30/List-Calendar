@@ -7,7 +7,6 @@ import * as Cats from './cats.js';
 import * as Backup from './backup.js';
 import * as Notify from './notify.js';
 import * as Weather from './weather.js';
-import * as Dinners from './dinners.js';
 import * as Us from './us.js';
 import * as Search from './search.js';
 import * as Cal from './calendar.js';
@@ -22,7 +21,7 @@ let tab = 'cal';
 function header() {
   const t = $('#title');
   if (tab === 'cal') t.replaceChildren(...Cal.title(), icon('down'));
-  else t.replaceChildren(...{ tasks: ['To do'], meals: ['Dinners'], list: ['Lists', icon('down')] }[tab]);
+  else t.replaceChildren(...{ tasks: ['To do'], list: ['Lists', icon('down')] }[tab]);
   t.setAttribute('aria-label', tab === 'cal' ? `${t.textContent}. Change view` : tab === 'list' ? 'All your lists' : 'Back to top');
 
   $('#now').replaceWith(h('button', { id: 'now', hidden: true }));
@@ -57,7 +56,7 @@ function news() {
   bar.classList.toggle('on', on);
   bar.inert = !on;
 }
-const TABS = ['cal', 'tasks', 'meals', 'list'];
+const TABS = ['cal', 'tasks', 'list'];
 function place() {
   const at = TABS.indexOf(tab);
   TABS.forEach((id, i) => {
@@ -68,7 +67,7 @@ function place() {
   });
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   $('#thumb').style.transform = `translateX(${at * 100}%)`;
-  $('#plus').setAttribute('aria-label', { cal: 'Add to calendar', tasks: 'Add a to-do', meals: 'Plan the next dinner', list: 'Add to the list' }[tab]);
+  $('#plus').setAttribute('aria-label', { cal: 'Add to calendar', tasks: 'Add a to-do', list: 'Add to the list' }[tab]);
 }
 
 function go(next) {
@@ -282,7 +281,6 @@ function render() {
   if (reordering) return;
   Cal.render();
   Todos.render();
-  Dinners.render();
   Lists.render();
   header();
   news();
@@ -297,7 +295,6 @@ setup();
 applyLook();
 $('[data-tab=cal]').append(icon('cal'), 'Calendar');
 $('[data-tab=tasks]').append(icon('todo'), 'To do');
-$('[data-tab=meals]').append(icon('fork'), 'Dinners');
 $('[data-tab=list]').append(icon('bag'), 'Lists');
 $('#plus').append(icon('plus'));
 $('#newsclear').append(icon('x'));
@@ -305,9 +302,9 @@ $('#add .x').append(icon('x'));
 $('#add .go').append(icon('plus'));
 place();
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
-$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : tab === 'meals' ? Dinners.planNext() : $(tab === 'tasks' ? '#newtask' : '#additem').focus({ preventScroll: true })));
+$('#plus').addEventListener('click', () => (tab === 'cal' ? editEvent() : $(tab === 'tasks' ? '#newtask' : '#additem').focus({ preventScroll: true })));
 $('#people').addEventListener('click', Us.people);
-$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : tab === 'list' ? Lists.overview() : $({ tasks: '#taskscroll', meals: '#mealscroll' }[tab]).scrollTo({ top: 0, behavior: 'smooth' })));
+$('#title').addEventListener('click', () => (tab === 'cal' ? Cal.options() : tab === 'list' ? Lists.overview() : $('#taskscroll').scrollTo({ top: 0, behavior: 'smooth' })));
 $('#newsopen').addEventListener('click', Us.whatsNew);
 $('#newsclear').addEventListener('click', S.clearNews);
 
@@ -316,13 +313,11 @@ function show(id) {
   const r = S.get(id);
   if (id[0] === 'e') { go('cal'); if (r?.s && !r.del) Cal.pick(r.r ? D.today() : r.s); }
   else if (id[0] === 'k') go('tasks');
-  else if (id[0] === 'd') go('meals');
   else if (id[0] === 'j') Us.dateJar();
   else { Lists.openFor(id); go('list'); Lists.render(); }
 }
 Lists.setup({ visible: () => tab === 'list', render });
 Todos.setup({ visible: () => tab === 'tasks', render });
-Dinners.setup({ visible: () => tab === 'meals' });
 Search.setup({ show });
 $('#find').append(icon('search'));
 $('#find').addEventListener('click', () => Search.open());

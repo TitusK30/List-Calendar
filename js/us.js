@@ -238,11 +238,12 @@ export function viewer(id) {
 
 /* ---------- What's new ---------- */
 const VERB = { added: 'Added', removed: 'Removed', got: 'Got', changed: 'Changed' };
-const label = (id) => { const r = S.get(id); return r?.t || r?.name || ''; };
+// Dinners were taken out of the app, though what was saved is kept.
+const label = (id) => { const r = id[0] === 'd' ? null : S.get(id); return r?.t || r?.name || ''; };
 export const newsCount = () => S.news().filter((n) => label(n.id)).length;
 export function whatsNew() {
   const list = S.news().filter((n) => label(n.id));
-  const where = (id) => ({ e: 'Calendar', i: 'Buy list', t: S.get(S.get(id)?.l)?.name || 'Lists', d: 'Dinners', g: 'Lists', j: 'Date night jar', k: 'To do' }[id[0]]);
+  const where = (id) => ({ e: 'Calendar', i: 'Buy list', t: S.get(S.get(id)?.l)?.name || 'Lists', g: 'Lists', j: 'Date night jar', k: 'To do' }[id[0]]);
   sheet(`New from ${partnerName()}`, h('div.group', null, list.map((n) =>
     h('button.line', { onclick: () => { closeSheet(); shell.show(n.id); } }, h('span.two', null, h('span', null, n.id[0] === 'j' ? 'Added a date idea' : n.id[0] === 'k' && n.what === 'got' ? `Finished ${label(n.id)}` : n.what === 'urgent' ? `Marked ${label(n.id)} urgent` : `${VERB[n.what]} ${label(n.id)}`), h('small', null, where(n.id))), h('span.go2', null, icon('next'))))),
   { closed: S.clearNews });
